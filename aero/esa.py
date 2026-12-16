@@ -8,8 +8,8 @@ operated by ESA and its partners:
   products (Copernicus Programme), via the public OData API at
   https://catalogue.dataspace.copernicus.eu/.
 - **Gaia Archive** — astrometric/photometric star catalogue queries via the
-  TAP+/ADQL service at https://gea.esac.esa.int/. Data Release 3 is the
-  current release; ESA has scheduled Gaia DR4 for 2 December 2026.
+  TAP+/ADQL service at https://gea.esac.esa.int/. Data Release 4, published
+  on 2 December 2026, is the current release; DR3 tables stay queryable.
 - **NEOCC** — the Near-Earth Object Coordination Centre's daily risk list,
   via its automated data access service at https://neo.ssa.esa.int/, and
   ADQL queries via the NEOCC TAP server at https://dachs.neo.s2p.esa.int/.
@@ -152,12 +152,12 @@ class ESAClient:
     # -- Gaia Archive (star catalogue) -------------------------------------
 
     def gaia_query(
-        self, query: str = "select top 10 * from gaiadr3.gaia_source", fmt: str = "json"
+        self, query: str = "select top 10 * from gaiadr4.gaia_source", fmt: str = "json"
     ) -> Any:
         """Query the Gaia star catalogue archive using ADQL.
 
-        The default query reads Gaia Data Release 3 (``gaiadr3``), the
-        current release until Gaia DR4 is published on 2 December 2026.
+        The default query reads Gaia Data Release 4 (``gaiadr4``), published
+        on 2 December 2026. Name ``gaiadr3`` tables to query Data Release 3.
         """
         params = {"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": fmt, "QUERY": query}
         return self._get(GAIA_TAP_SYNC_URL, params)

@@ -50,6 +50,17 @@ by tests.
 
 ## What's new
 
+### 16 December 2026
+
+- **Gaia DR4 is the default.** ESA published Gaia Data Release 4 on
+  2 December 2026, when the Gaia Archive reopened after its closure.
+  `gaia_query()` now defaults to `gaiadr4.gaia_source`. ESA's DR4
+  documentation still queries `gaiadr3` tables, so name them to keep using
+  Gaia DR3.
+- **setuptools 78.1.1 or newer.** Building the package now needs
+  setuptools 78.1.1 or newer: earlier versions are affected by
+  CVE-2025-47273.
+
 ### 4 December 2026
 
 - **Satellite MCP server.** `aero-mcp` is a
@@ -320,7 +331,7 @@ client = esa.ESAClient()
 client.copernicus_products(                           # Copernicus Sentinel products
     collection="SENTINEL-2", top=5, orderby="ContentDate/Start desc"
 )
-client.gaia_query("select top 10 * from gaiadr3.gaia_source")  # Gaia Archive (DR3)
+client.gaia_query("select top 10 * from gaiadr4.gaia_source")  # Gaia Archive (DR4)
 client.neocc_risk_list()                              # NEOCC risk list (text)
 client.neocc_query("SELECT table_name FROM TAP_SCHEMA.tables")  # NEOCC TAP
 ```
@@ -578,7 +589,8 @@ site in [`website/`](website/) with no framework or third-party scripts:
   to the matching entry. `?q=` links open a pre-filled search, for example
   <https://charles2ke.github.io/aero/?q=delta_v>.
 - **Latest from the agencies** — a dated timeline of the data-source
-  changes above, with countdowns to upcoming events such as Gaia DR4.
+  changes above, with countdowns to dated events such as the APOD API
+  retirement.
 - **Calculators** reproduce the `atmosphere`, `aerodynamics`, `orbital`,
   `rocketry` and `navigation` formulas and the `tracking` radio link
   formulas implemented in the library.

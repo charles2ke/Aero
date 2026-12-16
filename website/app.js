@@ -920,7 +920,7 @@
         docs: DOCS.copernicus
       },
       {
-        label: "gaia_query() — Gaia DR3 star catalogue (ADQL)",
+        label: "gaia_query() — Gaia DR4 star catalogue (ADQL)",
         snippet: function (value) {
           return "esa.ESAClient().gaia_query(query=" + pyStr(value) + ")";
         },
@@ -928,13 +928,10 @@
         query: { REQUEST: "doQuery", LANG: "ADQL", FORMAT: "json" },
         param: {
           label: "ADQL query",
-          value: "select top 5 source_id, ra, dec, phot_g_mean_mag from gaiadr3.gaia_source",
+          value: "select top 5 source_id, ra, dec, phot_g_mean_mag from gaiadr4.gaia_source",
           query: "QUERY"
         },
-        tags: ["nokey", "agency"],
-        note:
-          "ESA closed the Gaia Archive on 25 November 2026 to prepare for DR4, so expect requests " +
-          "to fail until it reopens on 2 December 2026 at 12:00 CET.",
+        tags: ["updated", "nokey", "agency"],
         docs: DOCS.gaia
       },
       {

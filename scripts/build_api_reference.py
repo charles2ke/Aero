@@ -61,6 +61,7 @@ TAGS = {
     "nasa.techport_project": ("updated", "Updated"),
     "esa.open_data_search": ("deprecated", "Deprecated"),
     "esa.open_data_dataset": ("deprecated", "Deprecated"),
+    "esa.gaia_query": ("updated", "Updated"),
     "esa.neocc_risk_list": ("updated", "Updated"),
     "esa.neocc_query": ("new", "New"),
     "iss.current_location": ("http", "HTTP only"),
