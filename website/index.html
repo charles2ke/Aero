@@ -58,7 +58,7 @@
       "programmingLanguage": "Python",
       "runtimePlatform": "Python 3.11+",
       "license": "https://opensource.org/licenses/MIT",
-      "dateModified": "2026-12-04",
+      "dateModified": "2026-12-16",
       "keywords": "aerospace engineering, Python, standard atmosphere, aerodynamics, orbital mechanics, rocketry, great-circle navigation, NASA API, ESA, ISS, ISRO, satellite tracking, SGP4, CelesTrak, SatNOGS, Model Context Protocol, MCP server",
       "isPartOf": { "@id": "https://charles2ke.github.io/aero/#website" }
     }
@@ -328,18 +328,18 @@
       <p class="section-intro">Space-data services move, retire and change format. These are the changes aero now follows, reviewed against each provider's documentation or source repository on 29 November 2026.</p>
     </div>
     <ol class="updates" role="list">
-      <li class="card update is-featured spotlight" id="update-gaia-dr4" data-kind="upcoming">
+      <li class="card update is-featured spotlight" id="update-gaia-dr4" data-kind="changed">
         <div class="update-meta">
-          <span class="tag tag-upcoming">Upcoming</span>
+          <span class="tag tag-changed">Changed</span>
           <span class="tag tag-agency">ESA</span>
           <time datetime="2026-12-02">2 Dec 2026</time>
           <span class="countdown" data-countdown="2026-12-02"></span>
         </div>
-        <h3>Gaia Data Release 4 arrives on 2 December 2026</h3>
-        <p>ESA publishes Gaia DR4 on 2 December 2026 at 12:00 CET. To prepare for it, ESA closed the Gaia Archive on 25 November, so expect <code>gaia_query()</code> to fail until the archive reopens. <code>gaia_query()</code> keeps defaulting to <code>gaiadr3.gaia_source</code>; pass your own ADQL to query DR4 once it is live.</p>
+        <h3>Gaia Data Release 4 is out</h3>
+        <p>ESA published Gaia DR4 on 2 December 2026, when the Gaia Archive reopened after a week-long closure. <code>gaia_query()</code> now defaults to <code>gaiadr4.gaia_source</code>. ESA's DR4 documentation still queries <code>gaiadr3</code> tables, so pass your own ADQL to keep using DR3.</p>
         <p class="source-links">
           <a class="chip" href="https://www.cosmos.esa.int/web/gaia/data-release-4" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>ESA: Gaia DR4</a>
-          <a class="chip" href="https://www.cosmos.esa.int/web/gaia/bulletin-archive" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>ESA: archive closure notice</a>
+          <a class="chip" href="https://www.cosmos.esa.int/web/gaia/bulletin-archive" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>ESA: Gaia bulletin</a>
           <a class="chip" href="https://www.cosmos.esa.int/web/gaia-users/archive/programmatic-access" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Gaia Archive access</a>
         </p>
       </li>
@@ -1023,8 +1023,8 @@ aero-mcp --transport streamable-http --port 8000</code></pre>
           </li>
           <li class="source-item">
             <a class="source-link" href="https://www.cosmos.esa.int/web/gaia-users/archive/programmatic-access" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint"><code>gea.esac.esa.int</code><span class="sr-only"> documentation</span><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-external"></use></svg></a>
-            <p>Gaia Archive TAP. Closed from 25 November 2026 until DR4 is published on 2 December 2026 at 12:00 CET.</p>
-            <p class="source-tags"><span class="tag tag-nokey">No key</span><span class="tag tag-upcoming">DR4 soon</span></p>
+            <p>Gaia Archive TAP. Gaia DR4, published on 2 December 2026, is the default; DR3 tables stay queryable.</p>
+            <p class="source-tags"><span class="tag tag-nokey">No key</span><span class="tag tag-new">DR4</span></p>
           </li>
           <li class="source-item">
             <a class="source-link" href="https://neo.ssa.esa.int/computer-access" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab-hint"><code>neo.ssa.esa.int</code><span class="sr-only"> documentation</span><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-external"></use></svg></a>
@@ -1467,7 +1467,7 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
               <dd>Search Copernicus Sentinel satellite products.</dd>
             </div>
             <div class="api-entry" id="api-esa-gaia_query" data-kind="method">
-              <dt><code><span class="api-name">gaia_query</span>(query: str = &#x27;select top 10 * from gaiadr3.gaia_source&#x27;, fmt: str = &#x27;json&#x27;) -&gt; Any</code></dt>
+              <dt><code><span class="api-name">gaia_query</span>(query: str = &#x27;select top 10 * from gaiadr4.gaia_source&#x27;, fmt: str = &#x27;json&#x27;) -&gt; Any</code> <span class="tag tag-updated">Updated</span></dt>
               <dd>Query the Gaia star catalogue archive using ADQL.</dd>
             </div>
             <div class="api-entry" id="api-esa-neocc_risk_list" data-kind="method">

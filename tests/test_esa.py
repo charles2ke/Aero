@@ -104,6 +104,18 @@ def test_gaia_query():
     assert kwargs["params"]["LANG"] == "ADQL"
 
 
+def test_gaia_query_defaults_to_dr4():
+    session = MagicMock()
+    session.get.return_value = _mock_response({"data": []})
+    client = esa.ESAClient(session=session)
+
+    client.gaia_query()
+
+    args, kwargs = session.get.call_args
+    assert kwargs["params"]["QUERY"] == "select top 10 * from gaiadr4.gaia_source"
+    assert kwargs["params"]["FORMAT"] == "json"
+
+
 def test_neocc_risk_list_downloads_text():
     session = MagicMock()
     session.get.return_value = _mock_response(None, text="Last Update: 2026-11-12")
