@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pathlib
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -32,3 +33,12 @@ def test_opensearch_uses_the_page_search_parameter():
     root = ET.parse(WEBSITE / "opensearch.xml").getroot()
     url = root.find("os:Url[@type='text/html']", namespace)
     assert url.get("template") == SITE_URL + "?q={searchTerms}"
+
+
+def test_readme_images_exist():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    paths = re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)|<img[^>]*\ssrc=\"([^\"]+)\"", readme)
+    local = [a or b for a, b in paths if not (a or b).startswith(("http://", "https://"))]
+    assert local, "README.md should show the website screenshots"
+    missing = [path for path in local if not (ROOT / path).is_file()]
+    assert not missing, f"README.md links to missing images: {missing}"
