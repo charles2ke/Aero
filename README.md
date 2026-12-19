@@ -19,6 +19,10 @@ each data source. Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd>
 <kbd>K</kbd> on a Mac) or <kbd>/</kbd> to search, or link straight to a
 search such as <https://charles2ke.github.io/aero/?q=delta_v>.
 
+[![The aero website's home page](docs/screenshots/home.png)](https://charles2ke.github.io/aero/)
+
+More views of the site are under [Screenshots](#screenshots).
+
 The calculation helpers are pure Python with type hints and use SI units,
 except that `aero.navigation` and `aero.tracking` take latitudes,
 longitudes and other angles in degrees (and `central_angle` returns
@@ -45,6 +49,7 @@ by tests.
 - [Satellite MCP server](#satellite-mcp-server)
 - [Error handling](#error-handling)
 - [Website](#website)
+  - [Screenshots](#screenshots)
 - [Running tests](#running-tests)
 - [License](#license)
 
@@ -283,6 +288,7 @@ takes a token); every other service is read-only and needs no account.
 ```
 aero/       library modules (calculations, data-service clients, satellite
             tracking and the MCP server)
+docs/       screenshots of the website shown in this README
 scripts/    maintenance scripts (the website's API reference generator)
 tests/      pytest suite, with HTTP calls stubbed out
 website/    static site: calculators, data explorer, API reference, search
@@ -633,6 +639,26 @@ Open `website/index.html` directly, or serve the folder:
 python -m http.server --directory website 8000
 ```
 
+### Screenshots
+
+These were taken in Chromium with Playwright from `website/index.html` in
+this repository, at 1280 × 800 pixels (390 × 844 for the phone view).
+Relative dates such as "17 days ago" depend on the day the page is opened.
+
+| | |
+| :---: | :---: |
+| ![Search box listing the functions that match delta_v](docs/screenshots/search.png) | ![Timeline of data-source changes from NASA, ESA, CelesTrak and SatNOGS](docs/screenshots/updates.png) |
+| **Search** — results for `?q=delta_v` | **Latest from the agencies** |
+| ![Standard atmosphere, lift and drag, and circular orbit calculators](docs/screenshots/calculators.png) | ![Data explorer with NASA and ESA endpoints and Python snippets](docs/screenshots/explorer.png) |
+| **Calculators** | **Data explorer** |
+| ![Instructions for installing aero-mcp and connecting Claude Desktop](docs/screenshots/mcp.png) | ![API reference cards for each module](docs/screenshots/api.png) |
+| **AI assistants (MCP server)** | **API reference** |
+
+<p align="center">
+  <img src="docs/screenshots/mobile.png" alt="The home page on a phone" width="260"><br>
+  <strong>On a phone</strong>
+</p>
+
 ### Publishing to GitHub Pages
 
 The website is published to GitHub Pages by the
@@ -659,8 +685,9 @@ pip install -e ".[mcp]" pytest
 pytest
 ```
 
-`tests/test_site_files.py` checks the sitemap, the OpenSearch description
-and that the generated API reference matches the package. The website
+`tests/test_site_files.py` checks the sitemap, the OpenSearch description,
+that the generated API reference matches the package and that every image
+this README shows exists. The website
 tests use Playwright and are skipped unless it is installed:
 
 ```bash
