@@ -38,6 +38,34 @@ def test_explicit_api_key_overrides_env(monkeypatch):
     assert client.api_key == "explicit-key"
 
 
+def test_request_errors_do_not_include_credentials():
+    import requests
+    import traceback
+
+    session = MagicMock()
+    session.get.side_effect = requests.ConnectionError("url?api_key=private-key")
+    client = nasa.NASAClient(api_key="private-key", session=session)
+    with pytest.raises(nasa.NASAAPIError) as error:
+        client.neo_lookup("123")
+    assert "private-key" not in "".join(traceback.format_exception(error.value))
+
+    session.get.side_effect = None
+    session.get.return_value = _mock_response(
+        {}, status_code=403, ok=False, text="private-key"
+    )
+    with pytest.raises(nasa.NASAAPIError, match="403") as error:
+        client.neo_lookup("123")
+    assert "private-key" not in str(error.value)
+
+
+def test_invalid_json_raises_service_error():
+    session = MagicMock()
+    session.get.return_value = _mock_response(None)
+    session.get.return_value.json.side_effect = ValueError("invalid JSON")
+    with pytest.raises(nasa.NASAAPIError, match="invalid JSON"):
+        nasa.NASAClient(session=session).neo_lookup("123")
+
+
 def test_apod_latest_uses_science_nasa_without_api_key():
     session = MagicMock()
     session.get.return_value = _mock_response([{"title": "Latest"}, {"title": "Older"}])
