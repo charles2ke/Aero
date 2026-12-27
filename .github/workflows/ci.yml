@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - name: Install locked dependencies
+        run: |
+          python -m pip install -r requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m playwright install --with-deps chromium
+      - name: Lint
+        run: ruff check --select E9,F63,F7,F82 aero tests scripts
+      - name: Audit dependencies
+        run: pip-audit -r requirements-ci.txt
+      - name: Build distribution
+        run: python -m build --no-isolation
+      - name: Test with coverage
+        run: |
+          set -o pipefail
+          python -m pytest --cov=aero --cov-report=term-missing -r s | tee /tmp/pytest-output.txt
+          if grep -Eq '[0-9]+ skipped' /tmp/pytest-output.txt; then exit 1; fi
