@@ -727,7 +727,7 @@ def test_mcp_section_documents_every_tool_and_client_config(page):
         )
     )
     project = tomllib.loads((INDEX.parents[1] / "pyproject.toml").read_text())["project"]
-    args = ["--from", "aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"]
+    args = ["--from", "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"]
     assert claude["mcpServers"][SERVER_NAME] == {"command": "uvx", "args": args}
     assert vscode["mcpServers"][SERVER_NAME] == {
         "type": "stdio",

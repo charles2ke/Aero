@@ -184,8 +184,8 @@ propagator for `aero.tracking`; the `mcp` extra adds `sgp4` and the
 the `aero-mcp` server:
 
 ```bash
-pip install "aero[satellite] @ git+https://github.com/charles2ke/aero.git"
-pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"
+pip install "charles2ke-aero[satellite] @ git+https://github.com/charles2ke/aero.git"
+pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"
 ```
 
 Or work from a clone:
@@ -465,7 +465,7 @@ use.
 ### Install and run
 
 ```bash
-pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"
+pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"
 aero-mcp                                          # stdio, for desktop MCP clients
 aero-mcp --transport streamable-http --port 8000  # http://127.0.0.1:8000/mcp
 ```
@@ -474,7 +474,7 @@ aero-mcp --transport streamable-http --port 8000  # http://127.0.0.1:8000/mcp
 changes the address the HTTP server listens on (default `127.0.0.1`). With
 [uv](https://docs.astral.sh/uv/), an MCP client can download and start the
 server without a separate install:
-`uvx --from "aero[mcp] @ git+https://github.com/charles2ke/aero.git" aero-mcp`.
+`uvx --from "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git" aero-mcp`.
 
 ### Connect an AI assistant
 
@@ -487,7 +487,7 @@ Desktop.
   "mcpServers": {
     "aero-satellites": {
       "command": "uvx",
-      "args": ["--from", "aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"]
+      "args": ["--from", "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"]
     }
   }
 }
@@ -503,7 +503,7 @@ workspace.
     "aero-satellites": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"],
+      "args": ["--from", "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"],
       "tools": ["*"]
     }
   }

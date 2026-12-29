@@ -872,7 +872,7 @@
     <ol class="steps" role="list">
       <li class="step">
         <h3><span class="step-number" aria-hidden="true">1</span>Install and run</h3>
-<pre class="code" tabindex="0" role="region" aria-label="Install and run the MCP server"><code class="language-shell">pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"
+<pre class="code" tabindex="0" role="region" aria-label="Install and run the MCP server"><code class="language-shell">pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"
 
 # stdio, for desktop MCP clients
 aero-mcp
@@ -891,7 +891,7 @@ aero-mcp --transport streamable-http --port 8000</code></pre>
       "command": "uvx",
       "args": [
         "--from",
-        "aero[mcp] @ git+https://github.com/charles2ke/aero.git",
+        "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git",
         "aero-mcp"
       ]
     }
@@ -908,7 +908,7 @@ aero-mcp --transport streamable-http --port 8000</code></pre>
       "command": "uvx",
       "args": [
         "--from",
-        "aero[mcp] @ git+https://github.com/charles2ke/aero.git",
+        "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git",
         "aero-mcp"
       ],
       "tools": ["*"]
@@ -1673,8 +1673,8 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
 <pre class="code" tabindex="0" role="region" aria-label="Install from GitHub"><code class="language-shell">pip install git+https://github.com/charles2ke/aero.git
 
 # Optional: SGP4 satellite tracking, or tracking plus the MCP server
-pip install "aero[satellite] @ git+https://github.com/charles2ke/aero.git"
-pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"</code></pre>
+pip install "charles2ke-aero[satellite] @ git+https://github.com/charles2ke/aero.git"
+pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"</code></pre>
       </li>
       <li class="step">
         <h3><span class="step-number" aria-hidden="true">2</span>Or work from a clone</h3>

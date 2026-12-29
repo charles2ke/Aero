@@ -653,4 +653,4 @@ def test_package_imports_without_the_optional_extras():
         [sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=ROOT
     )
 
-    assert "aero[mcp]" in result.stdout
+    assert "charles2ke-aero[mcp]" in result.stdout

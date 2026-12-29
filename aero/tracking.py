@@ -45,7 +45,7 @@ WGS84_FLATTENING = 1.0 / 298.257223563
 EARTH_ROTATION_RATE = 7.292115146706979e-5
 
 _INSTALL_HINT = (
-    'pip install "aero[satellite] @ git+https://github.com/charles2ke/aero.git"'
+    'pip install "charles2ke-aero[satellite] @ git+https://github.com/charles2ke/aero.git"'
 )
 _E2 = WGS84_FLATTENING * (2.0 - WGS84_FLATTENING)
 _UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)

@@ -22,7 +22,7 @@ in view and which frequencies to use.
 :class:`SatelliteTools` holds the tools as plain methods, so they also work
 without MCP. :func:`create_server` registers them with the MCP Python SDK,
 which comes with the ``mcp`` extra:
-``pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"``.
+``pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"``.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ INSTRUCTIONS = (
 #: Default number of seconds to reuse a satellite's orbital elements.
 DEFAULT_CACHE_TTL = 7200.0
 
-_INSTALL_HINT = 'pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"'
+_INSTALL_HINT = 'pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"'
 _INTDES = re.compile(r"^\d{4}-\d{3}[A-Z]{0,3}$")
 _UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _MAX_HOURS = 240.0
