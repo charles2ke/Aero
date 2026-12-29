@@ -10,6 +10,7 @@ satellite:
 - :func:`state_vector`, :func:`subpoint` and :func:`look_angles` give the
   satellite's TEME position and velocity, the point on the ground beneath
   it, and its azimuth, elevation, range and range rate from an observer.
+- :func:`ground_track` samples the subpoint over time, ready to plot.
 - :func:`passes` predicts when a satellite rises, culminates and sets.
 - :func:`doppler_shift`, :func:`downlink_frequency` and
   :func:`uplink_frequency` correct radio frequencies for the satellite's
@@ -320,6 +321,31 @@ def subpoint(sat: Any, when: Optional[datetime] = None) -> Tuple[float, float, f
     model = _as_satrec(sat)
     position, _ = _ecef_state(model, _utc(when))
     return _ecef_to_geodetic(*position)
+
+
+def ground_track(
+    sat: Any,
+    start: Optional[datetime] = None,
+    duration: float = 5400.0,
+    step: float = 60.0,
+) -> List[Tuple[datetime, float, float, float]]:
+    """Return points along the satellite's ground track, ready to plot.
+
+    Samples :func:`subpoint` every ``step`` seconds from ``start`` (default
+    now) for ``duration`` seconds, both ends included. Each point is a
+    tuple of the UTC time, latitude and longitude (degrees) and altitude
+    (m). Longitude jumps between 180 and -180 where the track crosses the
+    antimeridian, so break a plotted line there.
+    """
+    if not math.isfinite(duration) or duration < 0:
+        raise ValueError("duration must not be negative")
+    if not math.isfinite(step) or step <= 0:
+        raise ValueError("step must be positive")
+    model = _as_satrec(sat)
+    start = _utc(start, "start")
+    offsets = [index * step for index in range(math.ceil(duration / step))]
+    times = [start + timedelta(seconds=seconds) for seconds in (*offsets, duration)]
+    return [(when, *subpoint(model, when)) for when in times]
 
 
 def look_angles(

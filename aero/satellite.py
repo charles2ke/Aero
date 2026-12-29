@@ -36,6 +36,7 @@ from typing import Any, Dict, Optional, Union
 import requests
 
 from . import __version__
+from .policy import RequestPolicy
 
 #: URL for the CelesTrak general perturbations (GP) orbital element service.
 CELESTRAK_GP_URL = "https://celestrak.org/NORAD/elements/gp.php"
@@ -110,24 +111,30 @@ class SatelliteClient:
         session you pass in is used as is.
     timeout:
         Request timeout, in seconds.
+    policy:
+        Optional :class:`~aero.policy.RequestPolicy` that caches responses
+        and retries failed requests. Each client gets its own default
+        policy; pass one policy to several clients to share its cache.
     """
 
     def __init__(
         self,
         session: Optional[requests.Session] = None,
         timeout: float = DEFAULT_TIMEOUT,
+        policy: Optional[RequestPolicy] = None,
     ) -> None:
         if session is None:
             session = requests.Session()
             session.headers["User-Agent"] = USER_AGENT
         self.session = session
         self.timeout = timeout
+        self.policy = policy if policy is not None else RequestPolicy()
 
     # -- internal helpers -------------------------------------------------
 
     def _request(self, url: str, params: Optional[dict]) -> Any:
         try:
-            return self.session.get(url, params=params, timeout=self.timeout)
+            return self.policy.get(self.session, url, params=params, timeout=self.timeout)
         except requests.RequestException as exc:
             raise SatelliteAPIError(f"Request to {url} failed: {exc}") from exc
 

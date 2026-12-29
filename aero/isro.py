@@ -30,6 +30,7 @@ from typing import Any, Optional
 import requests
 
 from . import __version__
+from .policy import RequestPolicy
 
 #: Base URL for the community ISRO API (spacecraft, launchers, centres).
 ISRO_API_BASE_URL = "https://isro.vercel.app/api"
@@ -66,24 +67,30 @@ class ISROClient:
         session you pass in is used as is.
     timeout:
         Request timeout, in seconds.
+    policy:
+        Optional :class:`~aero.policy.RequestPolicy` that caches responses
+        and retries failed requests. Each client gets its own default
+        policy; pass one policy to several clients to share its cache.
     """
 
     def __init__(
         self,
         session: Optional[requests.Session] = None,
         timeout: float = DEFAULT_TIMEOUT,
+        policy: Optional[RequestPolicy] = None,
     ) -> None:
         if session is None:
             session = requests.Session()
             session.headers["User-Agent"] = USER_AGENT
         self.session = session
         self.timeout = timeout
+        self.policy = policy if policy is not None else RequestPolicy()
 
     # -- internal helpers -------------------------------------------------
 
     def _get(self, url: str, params: Optional[dict] = None) -> Any:
         try:
-            response = self.session.get(url, params=params, timeout=self.timeout)
+            response = self.policy.get(self.session, url, params=params, timeout=self.timeout)
         except requests.RequestException as exc:
             raise ISROAPIError(f"Request to {url} failed: {exc}") from exc
         if not response.ok:
@@ -95,7 +102,7 @@ class ISROClient:
 
     def _get_text(self, url: str, params: Optional[dict] = None) -> str:
         try:
-            response = self.session.get(url, params=params, timeout=self.timeout)
+            response = self.policy.get(self.session, url, params=params, timeout=self.timeout)
         except requests.RequestException as exc:
             raise ISROAPIError(f"Request to {url} failed: {exc}") from exc
         if not response.ok:

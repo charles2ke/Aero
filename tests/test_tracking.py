@@ -269,3 +269,19 @@ def test_free_space_path_loss():
 def test_radio_functions_reject_impossible_values(function, arguments):
     with pytest.raises(ValueError):
         function(*arguments)
+
+
+@needs_sgp4
+def test_ground_track_samples_the_subpoint():
+    track = tracking.ground_track(ISS_TLE, WHEN, duration=150.0, step=60.0)
+    assert [(point[0] - WHEN).total_seconds() for point in track] == [0, 60, 120, 150]
+    for when, *place in track:
+        assert tuple(place) == tracking.subpoint(ISS_TLE, when)
+
+
+@needs_sgp4
+def test_ground_track_rejects_bad_sampling():
+    with pytest.raises(ValueError):
+        tracking.ground_track(ISS_TLE, WHEN, duration=-1.0)
+    with pytest.raises(ValueError):
+        tracking.ground_track(ISS_TLE, WHEN, step=0.0)

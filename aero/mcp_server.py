@@ -39,6 +39,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Dict, List, Optional, Sequence, Tuple
 
 from . import __version__, tracking
+from .policy import RequestPolicy
 from .satellite import SatelliteAPIError, SatelliteClient
 
 #: Name the server reports to MCP clients.
@@ -359,7 +360,11 @@ class SatelliteTools:
         client: Optional[SatelliteClient] = None,
         cache_ttl: float = DEFAULT_CACHE_TTL,
     ) -> None:
-        self.client = client if client is not None else SatelliteClient()
+        if client is None:
+            # Keep the client's own cache from outliving the one asked for here.
+            policy = RequestPolicy(cache_ttl={"celestrak.org": cache_ttl})
+            client = SatelliteClient(policy=policy)
+        self.client = client
         self.cache_ttl = cache_ttl
         self._cache: Dict[int, Tuple[float, Dict[str, Any]]] = {}
         self._search_cache: Dict[Tuple[str, str], Tuple[float, List[Dict[str, Any]]]] = {}
