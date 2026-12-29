@@ -21,7 +21,12 @@ Pass the same policy to several clients to share its cache, and set
     station = ISSClient(policy=policy)
 
 Use ``RequestPolicy(cache_ttl=0, retries=0)`` to send every request exactly
-once.
+once. API keys and other sensitive values supplied through ``params`` may
+reuse value-specific in-memory entries, but are never written to disk.
+Per-request headers/authentication, non-default session headers other than
+``User-Agent``, and session credentials bypass caching. Credentials found in
+redirect or authenticated environment-proxy handling prevent caching and
+concurrent sharing.
 """
 
 from __future__ import annotations
@@ -41,7 +46,7 @@ from datetime import timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Tuple, Union
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import requests
 
@@ -64,6 +69,8 @@ MAX_RETRY_AFTER = 10.0
 
 _TRANSIENT_STATUSES = (502, 503, 504)
 _CACHE_FILE = re.compile(r"[0-9a-f]{64}\.json")
+_CACHE_VERSION = 2
+_UNSHAREABLE = object()
 _sleep = time.sleep
 
 
@@ -129,28 +136,136 @@ def _sensitive_url(url: str) -> bool:
     )
 
 
-def _sensitive_response_metadata(response: Any, params: Mapping[str, Any]) -> bool:
-    response_url = getattr(response, "url", None) or ""
+def _sensitive_response_metadata(
+    response: Any,
+    params: Mapping[str, Any],
+    url: str,
+    session: requests.Session,
+) -> bool:
+    """Return whether any response or effective redirect request may be private."""
     try:
-        response_parts = urlsplit(response_url)
-        if response_parts.username is not None or (
-            response_parts.query
-            and (
-                _sensitive_url(response_url)
-                or _normalized_query(response_parts.query) != _normalized_params(params)
-            )
-        ):
+        expected_url = requests.Request("GET", url, params=params).prepare().url
+        expected_query = _normalized_query(urlsplit(expected_url).query)
+        history = getattr(response, "history", None)
+        if not isinstance(history, (list, tuple)):
             return True
-    except (TypeError, ValueError):
+        responses = [*history, response]
+        allow_explicit_query = (
+            not history and _sensitive_params(params) and not _sensitive_url(url)
+        )
+    except (TypeError, ValueError, requests.exceptions.RequestException):
         return True
-    for name, value in getattr(response, "headers", {}).items():
-        normalized = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
-        if _sensitive_name(name) or normalized in {
-            "set_cookie", "www_authenticate", "proxy_authenticate",
-            "authentication_info", "proxy_authentication_info", "location",
-        }:
+
+    for index, item in enumerate(responses):
+        try:
+            hop_url = getattr(item, "url", None)
+            if not isinstance(hop_url, str) or not hop_url:
+                return True
+            parts = urlsplit(hop_url)
+            if not parts.scheme or not parts.hostname or parts.username is not None:
+                return True
+            if (_sensitive_url(hop_url) and not allow_explicit_query) or (
+                parts.query and _normalized_query(parts.query) != expected_query
+            ):
+                return True
+
+            response_headers = getattr(item, "headers", None)
+            if not isinstance(response_headers, Mapping):
+                return True
+
+            request = getattr(item, "request", None)
+            if request is None:
+                return True
+            request_url = getattr(request, "url", None)
+            if not isinstance(request_url, str) or not request_url:
+                return True
+            request_parts = urlsplit(request_url)
+            if (
+                not request_parts.scheme
+                or not request_parts.hostname
+                or request_parts.username is not None
+                or request_url != hop_url
+            ):
+                return True
+            if (_sensitive_url(request_url) and not allow_explicit_query) or (
+                request_parts.query
+                and _normalized_query(request_parts.query) != expected_query
+            ):
+                return True
+            if index == 0 and request_url != expected_url:
+                return True
+            if _session_auth_present_for_url(session, request_url):
+                return True
+            request_headers = getattr(request, "headers", None)
+            if not isinstance(request_headers, Mapping):
+                return True
+            if any(_sensitive_name(name) for name in request_headers):
+                return True
+
+            locations = [
+                value
+                for name, value in response_headers.items()
+                if str(name).lower() == "location"
+            ]
+            if len(locations) > 1:
+                return True
+            location = locations[0] if locations else None
+            if index == len(responses) - 1 and locations:
+                return True
+            if index < len(responses) - 1:
+                if not isinstance(location, str) or not location:
+                    return True
+                target_url = requests.Request(
+                    "GET", urljoin(hop_url, location)
+                ).prepare().url
+                next_request = getattr(responses[index + 1], "request", None)
+                if getattr(next_request, "url", None) != target_url:
+                    return True
+            if isinstance(location, str):
+                target_url = urljoin(hop_url, location)
+                target_parts = urlsplit(target_url)
+                if (
+                    target_parts.username is not None
+                    or _sensitive_url(target_url)
+                    or (
+                        target_parts.query
+                        and _normalized_query(target_parts.query) != expected_query
+                    )
+                ):
+                    return True
+
+            for name in response_headers:
+                normalized = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
+                if _sensitive_name(name) or normalized in {
+                    "set_cookie", "www_authenticate", "proxy_authenticate",
+                    "authentication_info", "proxy_authentication_info",
+                }:
+                    return True
+            if index < len(responses) - 1 and not location:
+                return True
+        except Exception:
             return True
     return False
+
+
+def _session_auth_present_for_url(session: requests.Session, url: str) -> bool:
+    """Check URL-specific environment credentials used by Requests."""
+    if (
+        not isinstance(session, requests.Session)
+        or not getattr(session, "trust_env", False)
+    ):
+        return False
+    try:
+        if requests.utils.get_netrc_auth(url) is not None:
+            return True
+        for proxy in requests.utils.get_environ_proxies(url).values():
+            normalized_proxy = requests.utils.prepend_scheme_if_needed(proxy, "http")
+            username, password = requests.utils.get_auth_from_url(normalized_proxy)
+            if username or password:
+                return True
+        return False
+    except Exception:
+        return True
 
 
 def _has_custom_session_headers(session: requests.Session) -> bool:
@@ -181,13 +296,7 @@ def _session_auth_present(session: requests.Session, url: str) -> bool:
         or _has_custom_session_headers(session)
     ):
         return True
-    if getattr(session, "trust_env", False):
-        try:
-            if requests.utils.get_netrc_auth(url) is not None:
-                return True
-        except (OSError, requests.exceptions.InvalidURL):
-            return False
-    return False
+    return _session_auth_present_for_url(session, url)
 
 
 def _celestrak_no_data(response: Any) -> bool:
@@ -204,8 +313,12 @@ class RequestPolicy:
     """Caches responses and retries failed requests for the data clients.
 
     A policy can be shared between clients and threads. Errors are not
-    cached, except CelesTrak's recognized no-match 404 response. Requests
-    that carry their own headers, such as a TechPort token, are not cached.
+    cached, except CelesTrak's recognized no-match 404 response. Per-request
+    headers/authentication, non-default session headers other than
+    ``User-Agent``, and session credentials bypass caching. Sensitive values
+    supplied through ``params`` may use value-specific in-memory entries, but
+    are not persisted to disk. Credentials found in redirect or authenticated
+    environment-proxy handling prevent caching and concurrent sharing.
     Share a policy only between clients that may see the same data.
 
     Parameters
@@ -222,7 +335,11 @@ class RequestPolicy:
         Most responses to keep in memory; the least recently used go first.
     cache_dir:
         Optional directory to also keep responses in between runs. Requests
-        that carry an API key are never written there.
+        that carry an API key or another sensitive query value are never
+        written there. Older cache files without redirect-safety provenance
+        are ignored and refetched, but not deleted; they may contain private
+        bodies and remain until a safe response replaces them atomically or
+        :meth:`clear` removes them.
     """
 
     def __init__(
@@ -301,22 +418,26 @@ class RequestPolicy:
             and not _sensitive_params(params)
         )
 
-        def fetch_and_remember() -> Tuple[Any, bool]:
+        def fetch_and_remember() -> Tuple[Any, bool, bool]:
             response = self._recall(key, ttl)
             if response is None and on_disk:
                 response = self._read(key, ttl)
             if response is None:
                 response = self._send(session, url, kwargs)
                 no_match = _host(url) == "celestrak.org" and _celestrak_no_data(response)
-                if response.ok or no_match:
+                sensitive = _sensitive_response_metadata(response, params, url, session)
+                if not sensitive and (response.ok or no_match):
                     self._remember(key, response)
-                    if on_disk and not _sensitive_response_metadata(response, params):
+                    if on_disk:
                         self._write(key, response)
-                return response, True
-            return response, False
+                return response, True, not sensitive
+            return response, False, True
 
         while True:
-            response, fetched = self._send_once(key, fetch_and_remember)
+            result = self._send_once(key, fetch_and_remember)
+            if result is _UNSHAREABLE:
+                continue
+            response, fetched = result
             if fetched or self._recall(key, ttl) is response:
                 return response
 
@@ -356,7 +477,7 @@ class RequestPolicy:
             return future.result()
 
         try:
-            response = operation()
+            response, fetched, shareable = operation()
         except BaseException as exc:
             with self._inflight_lock:
                 del self._inflight[key]
@@ -365,8 +486,8 @@ class RequestPolicy:
         else:
             with self._inflight_lock:
                 del self._inflight[key]
-                future.set_result(response)
-            return response
+                future.set_result((response, fetched) if shareable else _UNSHAREABLE)
+            return (response, fetched)
 
     def _send(self, session: requests.Session, url: str, kwargs: dict) -> Any:
         retries = 0 if _host(url) in NO_RETRY_HOSTS else self.retries
@@ -435,8 +556,11 @@ class RequestPolicy:
         return self.cache_dir / f"{hashlib.sha256(key.encode()).hexdigest()}.json"
 
     def _read(self, key: str, ttl: float) -> Any:
+        path = self._path(key)
         try:
-            entry = json.loads(self._path(key).read_text(encoding="utf-8"))
+            entry = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(entry, dict) or entry.get("version") != _CACHE_VERSION:
+                return None
             age = time.time() - entry["saved"]
             if entry["key"] != key or not 0 <= age < ttl:
                 return None
@@ -470,6 +594,7 @@ class RequestPolicy:
 
     def _write(self, key: str, response: Any) -> None:
         entry = {
+            "version": _CACHE_VERSION,
             "key": key,
             "saved": time.time(),
             "status": response.status_code,

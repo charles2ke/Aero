@@ -5,6 +5,7 @@ import os
 import threading
 from datetime import datetime, timezone
 from email.utils import format_datetime
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -43,6 +44,12 @@ def session_with(*results):
         result = queue.pop(0) if len(queue) > 1 else queue[0]
         if isinstance(result, Exception):
             raise result
+        if isinstance(result, requests.Response) and result.request is None:
+            result.request = requests.Request(
+                "GET", url, params=kwargs.get("params")
+            ).prepare()
+            if not result.url:
+                result.url = result.request.url
         return result
 
     session.get.side_effect = get
@@ -121,7 +128,11 @@ def test_cache_ttl_can_be_set_for_all_hosts_or_for_some():
 @pytest.mark.parametrize("url", [CELESTRAK, SATNOGS_TLE])
 def test_per_request_cache_ttl_does_not_change_shared_policy(url):
     session = requests.Session()
-    session.get = MagicMock(return_value=reply())
+    session.trust_env = False
+    response = reply()
+    response.request = requests.Request("GET", url).prepare()
+    response.url = response.request.url
+    session.get = MagicMock(return_value=response)
     shared = RequestPolicy()
 
     shared.get(session, url, cache_ttl=0)
@@ -179,6 +190,7 @@ def test_redirect_disabled_requests_bypass_cache():
 @pytest.mark.parametrize("header", ["Authorization", "Cookie", "X-API-Key", "x-auth-token"])
 def test_sensitive_session_headers_bypass_cache(header):
     session = requests.Session()
+    session.trust_env = False
     session.headers[header] = "secret"
     session.get = MagicMock(return_value=reply())
     policy = RequestPolicy(cache_dir=None)
@@ -194,6 +206,8 @@ def test_authenticated_requests_are_not_cached_or_persisted(tmp_path):
         requests.Session(),
         requests.Session(),
     ]
+    for session in sessions:
+        session.trust_env = False
     sessions[0].auth = ("user", "password")
     sessions[1].cookies.set("session", "cookie")
     sessions[1].params = {"filter": "one"}
@@ -214,14 +228,79 @@ def test_netrc_auth_bypasses_cache(monkeypatch):
     session = requests.Session()
     session.get = MagicMock(return_value=reply())
     monkeypatch.setattr(requests.utils, "get_netrc_auth", lambda url: ("user", "password"))
+    monkeypatch.setattr(requests.utils, "get_environ_proxies", lambda url: {})
     policy = RequestPolicy()
     policy.get(session, URL)
     policy.get(session, URL)
     assert session.get.call_count == 2
 
 
+@pytest.mark.parametrize(
+    "proxy, expected_calls",
+    [
+        (None, 1),
+        ("http://proxy.example:8080", 1),
+        ("http://" + "test-user" + ":" + "test-password" + "@proxy.example:8080", 2),
+        ("//test-user:test-password@proxy.example:8080", 2),
+    ],
+)
+def test_environment_proxy_auth_controls_cache(monkeypatch, proxy, expected_calls):
+    session = requests.Session()
+    session.trust_env = True
+    response = reply()
+    response.request = requests.Request("GET", URL).prepare()
+    response.url = response.request.url
+    session.get = MagicMock(return_value=response)
+    monkeypatch.setattr(requests.utils, "get_netrc_auth", lambda url: None)
+    environment_proxies = {"https": proxy} if proxy is not None else {}
+    monkeypatch.setattr(
+        requests.utils, "get_environ_proxies", lambda url: environment_proxies
+    )
+    shared = RequestPolicy()
+
+    shared.get(session, URL)
+    shared.get(session, URL)
+
+    assert session.get.call_count == expected_calls
+
+
+def test_redirect_environment_proxy_auth_prevents_response_reuse(monkeypatch):
+    session = requests.Session()
+    session.trust_env = True
+    redirected_url = "https://redirect.example/data"
+    initial_request = requests.Request("GET", URL).prepare()
+    redirected_request = requests.Request("GET", redirected_url).prepare()
+    redirect = reply("redirect", status=302)
+    redirect.url = initial_request.url
+    redirect.request = initial_request
+    redirect.headers["Location"] = redirected_request.url
+    response = reply("private")
+    response.url = redirected_request.url
+    response.request = redirected_request
+    response.history = [redirect]
+    session.get = MagicMock(return_value=response)
+    monkeypatch.setattr(requests.utils, "get_netrc_auth", lambda url: None)
+
+    def environment_proxies(url):
+        if url == redirected_url:
+            return {
+                "https": "http://" + "test-user" + ":" + "test-password"
+                + "@proxy.example:8080"
+            }
+        return {}
+
+    monkeypatch.setattr(requests.utils, "get_environ_proxies", environment_proxies)
+    shared = RequestPolicy()
+
+    shared.get(session, URL)
+    shared.get(session, URL)
+
+    assert session.get.call_count == 2
+
+
 def test_session_default_params_bypass_cache():
     session = requests.Session()
+    session.trust_env = False
     session.params = {"filter": "one"}
     session.get = MagicMock(return_value=reply())
     policy = RequestPolicy()
@@ -390,11 +469,15 @@ def test_concurrent_cache_misses_share_one_request():
     started = threading.Event()
     release = threading.Event()
     session = requests.Session()
+    session.trust_env = False
 
     def get(url, **kwargs):
         started.set()
         assert release.wait(2)
-        return reply()
+        response = reply()
+        response.request = requests.Request("GET", url, params=kwargs.get("params")).prepare()
+        response.url = response.request.url
+        return response
 
     session.get = MagicMock(side_effect=get)
     policy = RequestPolicy()
@@ -418,6 +501,56 @@ def test_concurrent_cache_misses_share_one_request():
     assert session.get.call_count == 1
 
 
+def test_sensitive_response_is_not_shared_between_sessions_in_flight(monkeypatch):
+    started, waiting, release = threading.Event(), threading.Event(), threading.Event()
+
+    class TrackingFuture(policy.Future):
+        def result(self, *args, **kwargs):
+            waiting.set()
+            return super().result(*args, **kwargs)
+
+    monkeypatch.setattr(policy, "Future", TrackingFuture)
+    first_session, second_session = requests.Session(), requests.Session()
+    first_session.trust_env = second_session.trust_env = False
+
+    private = reply("private", Set_Cookie="session=secret")
+    private.request = requests.Request("GET", URL).prepare()
+    private.url = private.request.url
+    public = reply("public")
+    public.request = requests.Request("GET", URL).prepare()
+    public.url = public.request.url
+
+    def blocked_get(url, **kwargs):
+        started.set()
+        assert release.wait(2)
+        return private
+
+    first_session.get = MagicMock(side_effect=blocked_get)
+    second_session.get = MagicMock(return_value=public)
+    shared = RequestPolicy()
+    results = {}
+    first = threading.Thread(
+        target=lambda: results.update(first=shared.get(first_session, URL))
+    )
+    second = threading.Thread(
+        target=lambda: results.update(second=shared.get(second_session, URL))
+    )
+    first.start()
+    assert started.wait(2)
+    second.start()
+    assert waiting.wait(2)
+    release.set()
+    first.join(2)
+    second.join(2)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert results["first"].text == "private"
+    assert results["second"].text == "public"
+    assert first_session.get.call_count == 1
+    assert second_session.get.call_count == 1
+
+
 def test_concurrent_cache_misses_with_different_ttls_share_one_request(monkeypatch):
     started, waiting, release = threading.Event(), threading.Event(), threading.Event()
 
@@ -433,7 +566,10 @@ def test_concurrent_cache_misses_with_different_ttls_share_one_request(monkeypat
     def get(url, **kwargs):
         started.set()
         assert release.wait(2)
-        return reply()
+        response = reply()
+        response.request = requests.Request("GET", url, params=kwargs.get("params")).prepare()
+        response.url = response.request.url
+        return response
 
     session.get = MagicMock(side_effect=get)
     shared = RequestPolicy()
@@ -514,6 +650,12 @@ def test_disk_cache_preserves_response_bytes_and_metadata(tmp_path):
     original._content = b"\x00\xffbinary"
     original.encoding = "latin-1"
     original.url = "https://example.org/final"
+    original.request = requests.Request("GET", original.url).prepare()
+    intermediate = reply(status=302)
+    intermediate.url = URL
+    intermediate.request = requests.Request("GET", URL).prepare()
+    intermediate.headers["Location"] = original.url
+    original.history = [intermediate]
     original.reason = "OK"
     original.headers.update({"Content-Type": "application/octet-stream", "X-Source": "test"})
     session = session_with(original)
@@ -545,6 +687,61 @@ def test_disk_cache_accepts_final_url_with_original_request_params(tmp_path):
     assert session.get.call_count == 1
 
 
+@pytest.mark.parametrize(
+    "sensitive_hop",
+    ["intermediate_cookie", "intermediate_auth", "final_auth", "redirect_query"],
+)
+def test_redirect_credentials_prevent_response_reuse_and_disk_persistence(
+    tmp_path, sensitive_hop
+):
+    response = reply("private")
+    response.url = f"{URL}?token=secret" if sensitive_hop == "redirect_query" else URL
+    response.request = requests.Request("GET", response.url).prepare()
+    intermediate = reply("redirect", status=302)
+    intermediate.url = URL
+    intermediate.request = requests.Request("GET", URL).prepare()
+    response.history = [intermediate]
+    intermediate.headers["Location"] = response.request.url
+
+    if sensitive_hop == "intermediate_cookie":
+        intermediate.headers["Set-Cookie"] = "session=secret"
+    elif sensitive_hop == "intermediate_auth":
+        intermediate.request = requests.Request(
+            "GET", URL, headers={"Authorization": "******"}
+        ).prepare()
+    elif sensitive_hop == "final_auth":
+        response.request = requests.Request(
+            "GET", URL, headers={"Cookie": "session=secret"}
+        ).prepare()
+
+    session = session_with(response)
+    shared = RequestPolicy(cache_dir=tmp_path)
+
+    shared.get(session, URL)
+    shared.get(session, URL)
+
+    assert session.get.call_count == 2
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "effective_request",
+    [SimpleNamespace(url="", headers={}), SimpleNamespace(url=URL)],
+)
+def test_malformed_effective_request_metadata_is_not_cached(effective_request):
+    response = reply("private")
+    response.url = URL
+    response.request = effective_request
+    session = session_with(response, reply("fresh"))
+    shared = RequestPolicy()
+
+    shared.get(session, URL)
+    refreshed = shared.get(session, URL)
+
+    assert refreshed.text == "fresh"
+    assert session.get.call_count == 2
+
+
 def test_redirect_added_query_is_not_written_to_disk(tmp_path):
     response = reply("redirected")
     response.url = f"{URL}?tracking=private"
@@ -554,6 +751,22 @@ def test_redirect_added_query_is_not_written_to_disk(tmp_path):
     assert list(tmp_path.iterdir()) == []
     RequestPolicy(cache_dir=tmp_path).get(session, URL)
 
+    assert session.get.call_count == 2
+
+
+def test_lowercase_final_location_header_prevents_cache_reuse(tmp_path):
+    response = reply("private")
+    response.url = URL
+    response.request = requests.Request("GET", URL).prepare()
+    response.headers = {"location": "https://example.org/next?api_key=secret"}
+    session = session_with(response, reply("fresh"))
+    shared = RequestPolicy(cache_dir=tmp_path)
+
+    shared.get(session, URL)
+    assert list(tmp_path.iterdir()) == []
+    refreshed = shared.get(session, URL)
+
+    assert refreshed.text == "fresh"
     assert session.get.call_count == 2
 
 
@@ -573,6 +786,21 @@ def test_legacy_disk_entries_are_refetched(tmp_path):
 
     assert refreshed.text == "fresh"
     assert session.get.call_count == 2
+
+
+def test_pre_version_disk_entries_are_refetched_and_replaced(tmp_path):
+    session = session_with(reply("initial"), reply("fresh"))
+    RequestPolicy(cache_dir=tmp_path).get(session, URL)
+    (path,) = tmp_path.iterdir()
+    legacy = json.loads(path.read_text())
+    del legacy["version"]
+    path.write_text(json.dumps(legacy))
+
+    refreshed = RequestPolicy(cache_dir=tmp_path).get(session, URL)
+
+    assert refreshed.text == "fresh"
+    assert session.get.call_count == 2
+    assert json.loads(path.read_text())["version"] == policy._CACHE_VERSION
 
 
 @pytest.mark.parametrize(
@@ -631,18 +859,23 @@ def test_disk_entries_survive_other_policies_with_different_ttls(tmp_path, clock
 def test_sensitive_response_metadata_is_not_written_to_disk(
     tmp_path, headers, response_url
 ):
-    response = reply("private")
-    response.headers.update(headers)
-    response.url = response_url
-    session = session_with(response)
+    responses = []
+    for _ in range(3):
+        response = reply("private")
+        response.headers.update(headers)
+        response.url = response_url
+        responses.append(response)
+    session = session_with(*responses)
     shared = RequestPolicy(cache_dir=tmp_path)
 
     first = shared.get(session, URL)
-    assert shared.get(session, URL) is first
+    second = shared.get(session, URL)
+    assert second is not first
+    assert session.get.call_count == 2
     assert list(tmp_path.iterdir()) == []
 
     RequestPolicy(cache_dir=tmp_path).get(session, URL)
-    assert session.get.call_count == 2
+    assert session.get.call_count == 3
 
 
 def test_damaged_or_unwritable_disk_cache_is_ignored(tmp_path):

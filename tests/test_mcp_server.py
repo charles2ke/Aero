@@ -18,7 +18,7 @@ import pytest
 import requests
 
 from aero import mcp_server, tracking
-from aero.satellite import SatelliteAPIError, SatelliteClient
+from aero.satellite import CELESTRAK_GP_URL, SatelliteAPIError, SatelliteClient
 
 needs_sgp4 = pytest.mark.skipif(
     importlib.util.find_spec("sgp4") is None, reason="needs the satellite extra"
@@ -151,6 +151,15 @@ def _http_response(body):
     return response
 
 
+def _celestrak_response(body, params):
+    response = _http_response(body)
+    response.request = requests.Request(
+        "GET", CELESTRAK_GP_URL, params=params
+    ).prepare()
+    response.url = response.request.url
+    return response
+
+
 def _session(server, action):
     import anyio
     from mcp import Client
@@ -270,10 +279,15 @@ def test_search_cache_expires_at_original_policy_fetch_age(monkeypatch):
     monkeypatch.setattr(mcp_server._time, "monotonic", lambda: clock[0])
     fresh_record = {**ISS_OMM, "OBJECT_NAME": "ISS updated"}
     session = requests.Session()
+    session.trust_env = False
     session.get = MagicMock(
         side_effect=[
-            _http_response(json.dumps([ISS_OMM])),
-            _http_response(json.dumps([fresh_record])),
+            _celestrak_response(
+                json.dumps([ISS_OMM]), {"NAME": "ISS", "FORMAT": "json"}
+            ),
+            _celestrak_response(
+                json.dumps([fresh_record]), {"NAME": "ISS", "FORMAT": "json"}
+            ),
         ]
     )
     client = SatelliteClient(session=session)
@@ -377,10 +391,15 @@ def test_element_cache_expires_at_original_policy_fetch_age(monkeypatch):
     monkeypatch.setattr(mcp_server._time, "monotonic", lambda: clock[0])
     fresh_record = {**ISS_OMM, "OBJECT_NAME": "ISS updated"}
     session = requests.Session()
+    session.trust_env = False
     session.get = MagicMock(
         side_effect=[
-            _http_response(json.dumps([ISS_OMM])),
-            _http_response(json.dumps([fresh_record])),
+            _celestrak_response(
+                json.dumps([ISS_OMM]), {"CATNR": 25544, "FORMAT": "json"}
+            ),
+            _celestrak_response(
+                json.dumps([fresh_record]), {"CATNR": 25544, "FORMAT": "json"}
+            ),
         ]
     )
     client = SatelliteClient(session=session)

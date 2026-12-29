@@ -198,7 +198,16 @@ def test_invalid_celestrak_json_recovers_and_is_removed_from_disk_cache(tmp_path
     valid.status_code = 200
     valid._content = b'[{"name":"ISS"}]'
     valid.encoding = "utf-8"
+    request = requests.Request(
+        "GET",
+        satellite.CELESTRAK_GP_URL,
+        params={"CATNR": 25544, "FORMAT": "json"},
+    ).prepare()
+    for response in (invalid, valid):
+        response.request = request
+        response.url = request.url
     session = requests.Session()
+    session.trust_env = False
     session.get = MagicMock(side_effect=[invalid, valid])
     client = satellite.SatelliteClient(
         session=session, policy=satellite.RequestPolicy(cache_dir=tmp_path)
@@ -209,6 +218,7 @@ def test_invalid_celestrak_json_recovers_and_is_removed_from_disk_cache(tmp_path
     assert client.elements(norad_id=25544) == [{"name": "ISS"}]
 
     next_session = requests.Session()
+    next_session.trust_env = False
     next_session.get = MagicMock()
     next_client = satellite.SatelliteClient(
         session=next_session, policy=satellite.RequestPolicy(cache_dir=tmp_path)
