@@ -352,7 +352,11 @@ class SatelliteTools:
         one is created if not provided.
     cache_ttl:
         Seconds to reuse a satellite's orbital elements before fetching
-        them again. CelesTrak updates them every two hours.
+        them again. CelesTrak updates them every two hours. The built-in
+        client methods (and overrides that honor ``cache_ttl``) use this
+        per-request lifetime. Legacy overrides that do not accept it are
+        called unchanged, so their custom cache behavior is not governed by
+        this TTL.
     """
 
     def __init__(
@@ -380,14 +384,18 @@ class SatelliteTools:
     def _fetch_elements(self, norad_id: int) -> Dict[str, Any]:
         celestrak_error: Optional[SatelliteAPIError] = None
         try:
-            records = _records(self.client.elements(norad_id=norad_id), "CelesTrak")
+            records = _records(
+                self._element_request("elements", norad_id=norad_id), "CelesTrak"
+            )
         except SatelliteAPIError as exc:
             records, celestrak_error = [], exc
         if records:
             return _gp_entry(records[0])
         # SatNOGS DB carries new satellites before the public catalogue does.
         try:
-            tles = _records(self.client.satnogs_tle(norad_id=norad_id), "SatNOGS DB")
+            tles = _records(
+                self._element_request("satnogs_tle", norad_id=norad_id), "SatNOGS DB"
+            )
         except SatelliteAPIError as exc:
             if celestrak_error is not None:
                 raise SatelliteAPIError(f"{celestrak_error}; {exc}") from exc
@@ -405,6 +413,20 @@ class SatelliteTools:
             f"No orbital elements were found for NORAD catalogue number {norad_id}; "
             "it may have decayed, be classified or not be catalogued yet"
         )
+
+    def _element_request(self, method_name: str, **kwargs: Any) -> Any:
+        method = getattr(self.client, method_name)
+        try:
+            parameters = inspect.signature(method).parameters.values()
+        except (TypeError, ValueError):
+            parameters = ()
+        if any(
+            parameter.name == "cache_ttl"
+            or parameter.kind is inspect.Parameter.VAR_KEYWORD
+            for parameter in parameters
+        ):
+            kwargs["cache_ttl"] = self.cache_ttl
+        return method(**kwargs)
 
     def _elements(self, norad_id: Any) -> Tuple[int, Dict[str, Any]]:
         norad_id = _norad(norad_id)
@@ -479,7 +501,9 @@ class SatelliteTools:
                     ):
                         records = [element_cache[1]["elements"]]
         if records is None:
-            records = _records(self.client.elements(**selector_args), "CelesTrak")
+            records = _records(
+                self._element_request("elements", **selector_args), "CelesTrak"
+            )
         with self._lock:
             cached_at = _time.monotonic()
             self._search_cache[selector] = (cached_at, records)

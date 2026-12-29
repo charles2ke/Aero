@@ -1910,7 +1910,7 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
           <summary><span class="api-count">6 methods</span><span class="sr-only"> in aero.satellite</span></summary>
           <dl class="api-list">
             <div class="api-entry" id="api-satellite-elements" data-kind="method">
-              <dt><code><span class="api-name">elements</span>(norad_id: Optional[int] = None, intdes: Optional[str] = None, group: Optional[str] = None, name: Optional[str] = None, fmt: str = &#x27;json&#x27;) -&gt; Any</code></dt>
+              <dt><code><span class="api-name">elements</span>(norad_id: Optional[int] = None, intdes: Optional[str] = None, group: Optional[str] = None, name: Optional[str] = None, fmt: str = &#x27;json&#x27;, cache_ttl: Optional[float] = None) -&gt; Any</code></dt>
               <dd>Return current orbital elements from CelesTrak&#x27;s GP service.</dd>
             </div>
             <div class="api-entry" id="api-satellite-satcat" data-kind="method">
@@ -1926,7 +1926,7 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
               <dd>Return radio transmitters from SatNOGS DB, optionally for one norad_id.</dd>
             </div>
             <div class="api-entry" id="api-satellite-satnogs_tle" data-kind="method">
-              <dt><code><span class="api-name">satnogs_tle</span>(norad_id: Optional[int] = None) -&gt; Any</code></dt>
+              <dt><code><span class="api-name">satnogs_tle</span>(norad_id: Optional[int] = None, cache_ttl: Optional[float] = None) -&gt; Any</code></dt>
               <dd>Return the latest two-line elements in SatNOGS DB, optionally for one norad_id.</dd>
             </div>
             <div class="api-entry" id="api-satellite-observations" data-kind="method">
@@ -1951,7 +1951,7 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
               <dd>Return how many seconds a response from url is reused for.</dd>
             </div>
             <div class="api-entry" id="api-policy-get" data-kind="method">
-              <dt><code><span class="api-name">get</span>(session: requests.Session, url: str, kwargs: Any) -&gt; Any</code></dt>
+              <dt><code><span class="api-name">get</span>(session: requests.Session, url: str, cache_ttl: Optional[float] = None, kwargs: Any) -&gt; Any</code></dt>
               <dd>Return the response to a GET request, from the cache if it is recent enough.</dd>
             </div>
             <div class="api-entry" id="api-policy-clear" data-kind="method">

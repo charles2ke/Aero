@@ -4,6 +4,7 @@ The data client is mocked so the tests run offline and deterministically.
 """
 
 import importlib.util
+import json
 import subprocess
 import sys
 import threading
@@ -14,6 +15,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, call
 
 import pytest
+import requests
 
 from aero import mcp_server, tracking
 from aero.satellite import SatelliteAPIError, SatelliteClient
@@ -141,6 +143,14 @@ def _client():
     return client
 
 
+def _http_response(body):
+    response = requests.Response()
+    response.status_code = 200
+    response._content = body.encode()
+    response.encoding = "utf-8"
+    return response
+
+
 def _session(server, action):
     import anyio
     from mcp import Client
@@ -166,7 +176,7 @@ def test_search_by_name_number_or_designator(query, selector):
 
     result = mcp_server.SatelliteTools(client).search_satellites(query)
 
-    client.elements.assert_called_once_with(**selector)
+    client.elements.assert_called_once_with(**selector, cache_ttl=7200.0)
     assert result["count"] == 1
     assert result["satellites"] == [
         {
@@ -205,7 +215,7 @@ def test_search_caches_complete_results_by_normalized_selector():
     limited = tools.search_satellites(" ISS ", limit=1)
     complete = tools.search_satellites("iss", limit=3)
 
-    client.elements.assert_called_once_with(name="ISS")
+    client.elements.assert_called_once_with(name="ISS", cache_ttl=7200.0)
     assert limited["count"] == 3 and len(limited["satellites"]) == 1
     assert complete["count"] == 3 and len(complete["satellites"]) == 3
 
@@ -219,7 +229,7 @@ def test_search_caches_empty_results():
     client.elements.return_value = [ISS_OMM]
     second = tools.search_satellites("NO SUCH SATELLITE")
 
-    client.elements.assert_called_once_with(name="NO SUCH SATELLITE")
+    client.elements.assert_called_once_with(name="NO SUCH SATELLITE", cache_ttl=7200.0)
     assert first["count"] == second["count"] == 0
 
 
@@ -230,7 +240,7 @@ def test_numeric_search_reuses_cached_celestrak_elements():
     tools.search_satellites("ISS")
     numeric = tools.search_satellites("025544")
 
-    client.elements.assert_called_once_with(name="ISS")
+    client.elements.assert_called_once_with(name="ISS", cache_ttl=7200.0)
     assert numeric["count"] == 1
     assert numeric["satellites"][0]["norad_id"] == 25544
 
@@ -256,6 +266,54 @@ def test_elements_are_fetched_again_after_the_cache_expires():
     tools.orbital_elements(25544)
 
     assert client.elements.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "responses, expected_calls, expected_source",
+    [
+        ([_http_response(json.dumps([ISS_OMM]))], 2, "CelesTrak"),
+        (
+            [
+                _http_response("[]"),
+                _http_response(
+                    json.dumps(
+                        [{"tle0": "0 ISS (ZARYA)", "tle1": ISS_TLE[0], "tle2": ISS_TLE[1]}]
+                    )
+                ),
+            ],
+            4,
+            "SatNOGS DB",
+        ),
+    ],
+)
+def test_tools_ttl_controls_both_element_sources(responses, expected_calls, expected_source):
+    results = responses * 2
+    session = requests.Session()
+    session.get = MagicMock(side_effect=results)
+    client = SatelliteClient(session=session)
+    tools = mcp_server.SatelliteTools(client, cache_ttl=0.0)
+
+    first = tools._elements(25544)[1]
+    second = tools._elements(25544)[1]
+
+    assert first["source"] == second["source"] == expected_source
+    assert session.get.call_count == expected_calls
+    assert client.policy.ttl("https://celestrak.org/NORAD/elements/gp.php") == 7200
+    assert client.policy.ttl("https://db.satnogs.org/api/tle/") == 300
+
+
+def test_tools_keep_compatibility_with_legacy_client_overrides():
+    class LegacyClient(SatelliteClient):
+        def elements(self, norad_id=None):
+            return []
+
+        def satnogs_tle(self, norad_id=None):
+            return [{"tle1": ISS_TLE[0], "tle2": ISS_TLE[1]}]
+
+    entry = mcp_server.SatelliteTools(LegacyClient(), cache_ttl=0.0)._fetch_elements(25544)
+
+    assert entry["source"] == "SatNOGS DB"
+    assert entry["elements"] == ISS_TLE
 
 
 def test_concurrent_element_lookups_share_a_fetch():
@@ -363,7 +421,7 @@ def test_elements_fall_back_to_satnogs(celestrak):
 
     result = mcp_server.SatelliteTools(client).orbital_elements(25544)
 
-    client.satnogs_tle.assert_called_once_with(norad_id=25544)
+    client.satnogs_tle.assert_called_once_with(norad_id=25544, cache_ttl=7200.0)
     assert result["source"] == "SatNOGS DB"
     assert result["name"] == "ISS (ZARYA)"
     assert result["elements"] == ISS_TLE

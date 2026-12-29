@@ -298,8 +298,14 @@ def test_frames_calculator_matches_library(page, time):
 
 
 def test_frames_calculator_reports_an_invalid_time(page):
-    assert "UTC time" in fill_form(page, "frames", {"fr-time": "2026-13-40T00:00"})
-    assert page.get_attribute("#fr-time", "aria-invalid") == "true"
+    for invalid in (
+        "2026-13-40T00:00",
+        "2026-02-29T12:00:00",
+        "2026-02-30T12:00:00",
+        "2026-04-31T12:00:00",
+    ):
+        assert "UTC time" in fill_form(page, "frames", {"fr-time": invalid})
+        assert page.get_attribute("#fr-time", "aria-invalid") == "true"
     fill_form(page, "frames", {"fr-time": "2004-04-06T07:51:28.386"})
 
 

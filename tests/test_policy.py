@@ -1,6 +1,9 @@
 """Tests for aero.policy and how the data clients use it. HTTP is stubbed."""
 
 import json
+import threading
+from datetime import datetime, timezone
+from email.utils import format_datetime
 from unittest.mock import MagicMock
 
 import pytest
@@ -18,6 +21,7 @@ from aero.satellite import SatelliteAPIError, SatelliteClient
 URL = "https://example.org/data"
 CELESTRAK = "https://celestrak.org/NORAD/elements/gp.php"
 LAUNCHES = "https://ll.thespacedevs.com/2.3.0/launches/"
+SATNOGS_TLE = "https://db.satnogs.org/api/tle/"
 
 
 def reply(body="[]", status=200, **headers):
@@ -113,6 +117,145 @@ def test_cache_ttl_can_be_set_for_all_hosts_or_for_some():
     assert (some.ttl(CELESTRAK), some.ttl(LAUNCHES)) == (5, 900)
 
 
+@pytest.mark.parametrize("url", [CELESTRAK, SATNOGS_TLE])
+def test_per_request_cache_ttl_does_not_change_shared_policy(url):
+    session = requests.Session()
+    session.get = MagicMock(return_value=reply())
+    shared = RequestPolicy()
+
+    shared.get(session, url, cache_ttl=0)
+    shared.get(session, url, cache_ttl=0)
+    shared.get(session, url)
+    shared.get(session, url)
+
+    assert session.get.call_count == 3
+    assert shared.ttl(url) == (7200 if url == CELESTRAK else 300)
+
+
+def test_sequence_params_bypass_cache_and_are_forwarded():
+    session = session_with(reply('[{"id": 1}]'))
+    policy = RequestPolicy()
+    assert policy.get(session, URL, params=[("id", 1), ("id", 2)]).json() == [{"id": 1}]
+    assert policy.get(session, URL, params=[("id", 1), ("id", 2)]).json() == [{"id": 1}]
+    assert session.get.call_count == 2
+
+
+def test_repeated_param_order_is_preserved_in_cache_identity():
+    session = session_with(reply('[{"ok": true}]'))
+    policy = RequestPolicy()
+    policy.get(session, URL, params={"id": [1, 2]})
+    policy.get(session, URL, params={"id": [2, 1]})
+    policy.get(session, URL, params={"id": [1, 2]})
+    assert session.get.call_count == 2
+
+
+def test_basic_url_userinfo_bypasses_cache():
+    session = session_with(reply())
+    policy = RequestPolicy()
+    url = "https://" + "user:password@" + "example.org/data"
+    policy.get(session, url)
+    policy.get(session, url)
+    assert session.get.call_count == 2
+
+
+@pytest.mark.parametrize("header", ["Authorization", "Cookie", "X-API-Key", "x-auth-token"])
+def test_sensitive_session_headers_bypass_cache(header):
+    session = requests.Session()
+    session.headers[header] = "secret"
+    session.get = MagicMock(return_value=reply())
+    policy = RequestPolicy(cache_dir=None)
+    policy.get(session, URL)
+    policy.get(session, URL)
+    assert session.get.call_count == 2
+
+
+def test_authenticated_requests_are_not_cached_or_persisted(tmp_path):
+    sessions = [
+        requests.Session(),
+        requests.Session(),
+        requests.Session(),
+        requests.Session(),
+    ]
+    sessions[0].auth = ("user", "password")
+    sessions[1].cookies.set("session", "cookie")
+    sessions[1].params = {"filter": "one"}
+    for index, session in enumerate(sessions):
+        session.get = MagicMock(return_value=reply())
+    policy = RequestPolicy(cache_dir=tmp_path)
+
+    policy.get(sessions[0], URL)
+    policy.get(sessions[1], URL)
+    policy.get(sessions[2], URL, auth=("user", "password"))
+    policy.get(sessions[2], URL, cookies={"session": "cookie"})
+    policy.get(sessions[2], "https://" + "user:password@" + "example.org/data")
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_netrc_auth_bypasses_cache(monkeypatch):
+    session = requests.Session()
+    session.get = MagicMock(return_value=reply())
+    monkeypatch.setattr(requests.utils, "get_netrc_auth", lambda url: ("user", "password"))
+    policy = RequestPolicy()
+    policy.get(session, URL)
+    policy.get(session, URL)
+    assert session.get.call_count == 2
+
+
+def test_session_default_params_bypass_cache():
+    session = requests.Session()
+    session.params = {"filter": "one"}
+    session.get = MagicMock(return_value=reply())
+    policy = RequestPolicy()
+    policy.get(session, URL)
+    policy.get(session, URL)
+    assert session.get.call_count == 2
+
+
+def test_api_key_url_query_is_not_written_to_disk(tmp_path):
+    session = session_with(reply())
+    policy = RequestPolicy(cache_dir=tmp_path)
+    policy.get(session, f"{URL}?api_key=secret")
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "name", ["key", "apikey", "accessKey", "credential", "bearer", "passwd", "session_id"]
+)
+def test_secret_params_are_not_written_to_disk(tmp_path, name):
+    RequestPolicy(cache_dir=tmp_path).get(session_with(reply()), URL, params={name: "s"})
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "certificate, headers, kwargs",
+    [(None, {}, {"cert": "c.pem"}), ("c.pem", {}, {}),
+     (None, {"X-ApiKey": "s"}, {}), (None, {"X-Tenant": "a"}, {}),
+     (None, {}, {"proxies": {"https": "http://localhost:8080"}})],
+)
+def test_certificates_and_custom_headers_bypass_cache(certificate, headers, kwargs):
+    session = requests.Session()
+    session.trust_env = False
+    session.cert = certificate
+    session.headers.update(headers)
+    session.get = MagicMock(return_value=reply())
+    shared = RequestPolicy()
+    shared.get(session, URL, **kwargs)
+    shared.get(session, URL, **kwargs)
+    assert session.get.call_count == 2
+
+
+def test_session_proxies_bypass_cache():
+    session = requests.Session()
+    session.trust_env = False
+    session.proxies = {"https": "http://localhost:8080"}
+    session.get = MagicMock(return_value=reply())
+    shared = RequestPolicy()
+    shared.get(session, URL)
+    shared.get(session, URL)
+    assert session.get.call_count == 2
+
+
 def test_a_shared_policy_shares_responses():
     shared = RequestPolicy()
     session = session_with(reply())
@@ -185,6 +328,138 @@ def test_celestrak_no_match_is_cached():
     assert client.elements(name="nothing") == []
     assert client.elements(name="nothing") == []
     assert session.get.call_count == 1
+
+
+def test_celestrak_ordinary_404_is_not_cached():
+    session = session_with(reply("Not Found", status=404))
+    policy = RequestPolicy()
+    policy.get(session, CELESTRAK)
+    policy.get(session, CELESTRAK)
+    assert session.get.call_count == 2
+
+
+def test_retry_after_http_date_is_retried(clock, retry_waits):
+    retry_at = format_datetime(datetime.fromtimestamp(1005, tz=timezone.utc), usegmt=True)
+    session = session_with(reply(status=429, Retry_After=retry_at), reply())
+    response = RequestPolicy(backoff=1).get(session, URL)
+    assert response.ok
+    assert retry_waits == [5.0]
+
+
+@pytest.mark.parametrize("status", [429, 502, 503, 504])
+@pytest.mark.parametrize("seconds, waits", [(5, [5.0]), (3600, [])])
+def test_http_date_retry_after(status, seconds, waits, clock, retry_waits):
+    date = format_datetime(datetime.fromtimestamp(1000 + seconds, tz=timezone.utc), usegmt=True)
+    session = session_with(reply(status=status, Retry_After=date), reply())
+    RequestPolicy().get(session, URL)
+    assert retry_waits == waits
+
+
+def test_concurrent_cache_misses_share_one_request():
+    started = threading.Event()
+    release = threading.Event()
+    session = requests.Session()
+
+    def get(url, **kwargs):
+        started.set()
+        assert release.wait(2)
+        return reply()
+
+    session.get = MagicMock(side_effect=get)
+    policy = RequestPolicy()
+    results = []
+
+    def fetch():
+        results.append(policy.get(session, URL))
+
+    first = threading.Thread(target=fetch)
+    second = threading.Thread(target=fetch)
+    first.start()
+    assert started.wait(2)
+    second.start()
+    release.set()
+    first.join(2)
+    second.join(2)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert len(results) == 2
+    assert session.get.call_count == 1
+
+
+def test_concurrent_cache_misses_with_different_ttls_share_one_request(monkeypatch):
+    started, waiting, release = threading.Event(), threading.Event(), threading.Event()
+
+    class TrackingFuture(policy.Future):
+        def result(self, *args, **kwargs):
+            waiting.set()
+            return super().result(*args, **kwargs)
+
+    monkeypatch.setattr(policy, "Future", TrackingFuture)
+    session = requests.Session()
+    session.trust_env = False
+
+    def get(url, **kwargs):
+        started.set()
+        assert release.wait(2)
+        return reply()
+
+    session.get = MagicMock(side_effect=get)
+    shared = RequestPolicy()
+    results = []
+    first = threading.Thread(target=lambda: results.append(shared.get(session, URL, cache_ttl=20)))
+    second = threading.Thread(target=lambda: results.append(shared.get(session, URL, cache_ttl=5)))
+    first.start()
+    assert started.wait(2)
+    second.start()
+    assert waiting.wait(2)
+    release.set()
+    first.join(2)
+    second.join(2)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert len(results) == 2
+    assert session.get.call_count == 1
+
+
+def test_shorter_ttl_rechecks_a_shared_cached_result(monkeypatch, clock):
+    session = session_with(reply('["old"]'), reply('["new"]'))
+    shared = RequestPolicy()
+    shared.get(session, URL)
+    clock[0] += 10
+    started, waiting, release = threading.Event(), threading.Event(), threading.Event()
+    recall = shared._recall
+
+    class TrackingFuture(policy.Future):
+        def result(self, *args, **kwargs):
+            waiting.set()
+            return super().result(*args, **kwargs)
+
+    def blocked_recall(key, ttl):
+        response = recall(key, ttl)
+        if ttl == 20 and response is not None and not started.is_set():
+            started.set()
+            assert release.wait(2)
+        return response
+
+    monkeypatch.setattr(policy, "Future", TrackingFuture)
+    monkeypatch.setattr(shared, "_recall", blocked_recall)
+    results = {}
+    first = threading.Thread(target=lambda: results.update(long=shared.get(session, URL, cache_ttl=20)))
+    second = threading.Thread(target=lambda: results.update(short=shared.get(session, URL, cache_ttl=5)))
+    first.start()
+    assert started.wait(2)
+    second.start()
+    assert waiting.wait(2)
+    release.set()
+    first.join(2)
+    second.join(2)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert results["short"].json() == ["new"]
+    assert session.get.call_count == 2
 
 
 def test_disk_cache_lasts_between_policies(tmp_path, clock):

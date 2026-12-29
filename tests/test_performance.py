@@ -67,6 +67,13 @@ def test_takeoff_roll_is_close_to_the_integrated_motion():
     assert found == pytest.approx(roll(force, speed, 9000.0), rel=0.01)
 
 
+def test_takeoff_rejects_unreachable_speed():
+    with pytest.raises(ValueError, match="thrust is too low"):
+        performance.takeoff_ground_roll(
+            1000, 1000, 1.225, 16, 1.5, cd=0.1
+        )
+
+
 def test_landing_roll_is_close_to_the_integrated_motion():
     speed = 1.3 * performance.stall_speed(cl_max=2.5, **JET)
 

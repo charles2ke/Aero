@@ -143,6 +143,22 @@ def takeoff_ground_roll(
     """
     _not_negative(thrust=thrust, cl=cl, cd=cd, friction=friction)
     speed = 1.2 * stall_speed(mass, rho, area, cl_max)
+
+    def force_at(v: float) -> float:
+        pressure_force = 0.5 * rho * v**2 * area
+        wheel_load = max(0.0, mass * STANDARD_GRAVITY - pressure_force * cl)
+        return thrust - pressure_force * cd - friction * wheel_load
+
+    points = (0.0, speed)
+    if cl > 0:
+        wheel_unloading_speed = math.sqrt(
+            2.0 * mass * STANDARD_GRAVITY / (rho * area * cl)
+        )
+        if 0.0 < wheel_unloading_speed < speed:
+            points += (wheel_unloading_speed,)
+    if any(force_at(v) <= 0 for v in points):
+        raise ValueError("thrust is too low to accelerate to takeoff speed")
+
     pressure_force = 0.5 * rho * (0.7 * speed) ** 2 * area
     wheel_load = max(0.0, mass * STANDARD_GRAVITY - pressure_force * cl)
     force = thrust - pressure_force * cd - friction * wheel_load

@@ -931,9 +931,26 @@
     render("frames-output", function () {
       var input = document.getElementById("fr-time");
       var text = input.value.trim();
-      var time = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?Z?$/.test(text)
-        ? Date.parse(text.replace(" ", "T").replace(/Z$/, "") + "Z")
-        : NaN;
+      var match = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(:\d\d(?:\.\d+)?)?Z?$/.exec(text);
+      var time = NaN;
+      if (match) {
+        var year = Number(match[1]);
+        var month = Number(match[2]);
+        var day = Number(match[3]);
+        var hour = Number(match[4]);
+        var minute = Number(match[5]);
+        var secondsMatch = /:(\d\d)(?:\.\d+)?$/.exec(match[6] || "");
+        var second = secondsMatch ? Number(secondsMatch[1]) : 0;
+        var leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+        var daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        var validCalendar =
+          month >= 1 && month <= 12 &&
+          day >= 1 && day <= daysInMonth[month - 1] &&
+          hour <= 23 && minute <= 59 && second <= 59;
+        if (validCalendar) {
+          time = Date.parse(text.replace(" ", "T").replace(/Z$/, "") + "Z");
+        }
+      }
       if (isNaN(time)) {
         var error = new RangeError("Enter a UTC time such as 2026-12-29T12:00:00");
         error.input = input;

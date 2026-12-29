@@ -35,9 +35,12 @@ import tempfile
 import threading
 import time
 from collections import OrderedDict
+from concurrent.futures import Future
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any, Mapping, Optional, Tuple, Union
-from urllib.parse import urlsplit
+from typing import Any, Callable, Mapping, Optional, Tuple, Union
+from urllib.parse import parse_qsl, urlsplit
 
 import requests
 
@@ -73,12 +76,101 @@ def _validate_ttl(ttl: float) -> float:
     return ttl
 
 
+def _normalized_params(params: Any) -> Optional[list]:
+    """Encode a Requests-style mapping exactly enough for cache identity."""
+    if not isinstance(params, Mapping):
+        return None
+    try:
+        encoded = requests.models.RequestEncodingMixin._encode_params(params)
+        if isinstance(encoded, bytes):
+            encoded = encoded.decode("ascii")
+        pairs = parse_qsl(encoded, keep_blank_values=True)
+    except (TypeError, UnicodeDecodeError):
+        return None
+    names = sorted({name for name, _ in pairs})
+    return [[name, [value for field, value in pairs if field == name]] for name in names]
+
+
+def _sensitive_name(name: Any) -> bool:
+    text = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
+    if not text:
+        return False
+    return (
+        text in {
+            "key", "credential", "credentials", "api_key", "apikey", "authorization",
+            "auth", "bearer", "cookie", "password", "passwd", "passphrase", "secret",
+            "session", "session_id", "sid", "signature", "token", "access_token",
+            "techport_token",
+        }
+        or text.endswith((
+            "_key", "_token", "_secret", "_signature", "_password",
+            "apikey", "accesskey", "accesstoken", "clientsecret", "credential", "credentials",
+        ))
+    )
+
+
+def _sensitive_params(params: Any) -> bool:
+    if isinstance(params, Mapping):
+        return any(_sensitive_name(name) for name in params)
+    return False
+
+
+def _sensitive_url(url: str) -> bool:
+    return any(
+        _sensitive_name(name)
+        for name, _ in parse_qsl(urlsplit(url).query, keep_blank_values=True)
+    )
+
+
+def _has_custom_session_headers(session: requests.Session) -> bool:
+    defaults = requests.utils.default_headers()
+    return any(
+        name.lower() != "user-agent" and defaults.get(name) != value
+        for name, value in session.headers.items()
+    )
+
+
+def _session_auth_present(session: requests.Session, url: str) -> bool:
+    """Detect explicit or environment-derived authentication sources."""
+    if not isinstance(session, requests.Session):
+        return False
+    if getattr(session, "auth", None) is not None:
+        return True
+    if getattr(session, "params", None):
+        return True
+    cookies = getattr(session, "cookies", None)
+    if cookies is not None:
+        try:
+            if len(cookies):
+                return True
+        except TypeError:
+            pass
+    if session.cert or session.proxies or _has_custom_session_headers(session):
+        return True
+    if getattr(session, "trust_env", False):
+        try:
+            if requests.utils.get_netrc_auth(url) is not None:
+                return True
+        except (OSError, requests.exceptions.InvalidURL):
+            return False
+    return False
+
+
+def _celestrak_no_data(response: Any) -> bool:
+    text = response.text.strip().rstrip(".")
+    return (
+        response.status_code == 404
+        and len(text) <= 80
+        and text.startswith("No ")
+        and text.endswith(" found")
+    )
+
+
 class RequestPolicy:
     """Caches responses and retries failed requests for the data clients.
 
     A policy can be shared between clients and threads. Errors are not
-    cached, except that CelesTrak answers a query that matches nothing with
-    status 404, which is cached like any other CelesTrak answer. Requests
+    cached, except CelesTrak's recognized no-match 404 response. Requests
     that carry their own headers, such as a TechPort token, are not cached.
     Share a policy only between clients that may see the same data.
 
@@ -125,35 +217,72 @@ class RequestPolicy:
         self.cache_dir = Path(cache_dir).expanduser() if cache_dir is not None else None
         self._cache: OrderedDict[str, Tuple[float, Any]] = OrderedDict()
         self._lock = threading.Lock()
+        self._inflight_lock = threading.Lock()
+        self._inflight: dict[str, Future] = {}
 
     def ttl(self, url: str) -> float:
         """Return how many seconds a response from ``url`` is reused for."""
         return self._ttls.get(_host(url), self._default_ttl)
 
-    def get(self, session: requests.Session, url: str, **kwargs: Any) -> Any:
+    def get(
+        self,
+        session: requests.Session,
+        url: str,
+        *,
+        cache_ttl: Optional[float] = None,
+        **kwargs: Any,
+    ) -> Any:
         """Return the response to a GET request, from the cache if it is recent enough.
 
         ``kwargs`` are passed to ``session.get``. A request that still fails
         after the last retry raises its :class:`requests.RequestException`
-        or returns the error response.
+        or returns the error response. ``cache_ttl`` overrides the policy's
+        configured TTL for this request only.
         """
         params = kwargs.get("params") or {}
-        ttl = self.ttl(url)
-        if ttl <= 0 or kwargs.get("headers"):
+        ttl = self.ttl(url) if cache_ttl is None else _validate_ttl(cache_ttl)
+        if (
+            ttl <= 0
+            or kwargs.get("headers")
+            or kwargs.get("auth") is not None
+            or kwargs.get("cookies") is not None
+            or kwargs.get("cert") is not None
+            or kwargs.get("proxies")
+            or _session_auth_present(session, url)
+            or not isinstance(params, Mapping)
+            or _sensitive_url(url)
+            or urlsplit(url).username is not None
+        ):
             return self._send(session, url, kwargs)
-        key = json.dumps([url, sorted((str(k), str(v)) for k, v in params.items())])
-        on_disk = self.cache_dir is not None and "api_key" not in params
-        response = self._recall(key, ttl)
-        if response is None and on_disk:
-            response = self._read(key, ttl)
-        if response is None:
-            response = self._send(session, url, kwargs)
-            no_match = _host(url) == "celestrak.org" and response.status_code == 404
-            if response.ok or no_match:
-                self._remember(key, response)
-                if on_disk:
-                    self._write(key, response)
-        return response
+        normalized = _normalized_params(params)
+        if normalized is None:
+            return self._send(session, url, kwargs)
+        key = json.dumps([url, normalized])
+        url_parts = urlsplit(url)
+        on_disk = (
+            self.cache_dir is not None
+            and not url_parts.query
+            and not _sensitive_params(params)
+        )
+
+        def fetch_and_remember() -> Tuple[Any, bool]:
+            response = self._recall(key, ttl)
+            if response is None and on_disk:
+                response = self._read(key, ttl)
+            if response is None:
+                response = self._send(session, url, kwargs)
+                no_match = _host(url) == "celestrak.org" and _celestrak_no_data(response)
+                if response.ok or no_match:
+                    self._remember(key, response)
+                    if on_disk:
+                        self._write(key, response)
+                return response, True
+            return response, False
+
+        while True:
+            response, fetched = self._send_once(key, fetch_and_remember)
+            if fetched or self._recall(key, ttl) is response:
+                return response
 
     def clear(self) -> None:
         """Forget every cached response, in memory and in ``cache_dir``."""
@@ -163,6 +292,31 @@ class RequestPolicy:
             path.unlink(missing_ok=True)
 
     # -- internal helpers -------------------------------------------------
+
+    def _send_once(self, key: str, operation: Callable[[], Any]) -> Any:
+        """Coordinate identical cache misses and share the complete fetch sequence."""
+        with self._inflight_lock:
+            future = self._inflight.get(key)
+            leader = future is None
+            if leader:
+                future = Future()
+                self._inflight[key] = future
+
+        if not leader:
+            return future.result()
+
+        try:
+            response = operation()
+        except BaseException as exc:
+            with self._inflight_lock:
+                del self._inflight[key]
+                future.set_exception(exc)
+            raise
+        else:
+            with self._inflight_lock:
+                del self._inflight[key]
+                future.set_result(response)
+            return response
 
     def _send(self, session: requests.Session, url: str, kwargs: dict) -> Any:
         retries = 0 if _host(url) in NO_RETRY_HOSTS else self.retries
@@ -187,6 +341,18 @@ class RequestPolicy:
         if isinstance(header, str) and header.strip().isdecimal():
             wait = float(header)
             return max(wait, delay) if wait <= MAX_RETRY_AFTER else None
+        if isinstance(header, str):
+            try:
+                retry_at = parsedate_to_datetime(header.strip())
+                if retry_at is not None:
+                    if retry_at.tzinfo is None:
+                        retry_at = retry_at.replace(tzinfo=timezone.utc)
+                    wait = retry_at.timestamp() - time.time()
+                    if wait < 0 and response.status_code == 429:
+                        return None
+                    return max(wait, delay) if wait <= MAX_RETRY_AFTER else None
+            except (TypeError, ValueError, OverflowError):
+                pass
         # A 429 without a usable delay says nothing about when to come back.
         return None if response.status_code == 429 else delay
 

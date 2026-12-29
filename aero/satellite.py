@@ -132,8 +132,14 @@ class SatelliteClient:
 
     # -- internal helpers -------------------------------------------------
 
-    def _request(self, url: str, params: Optional[dict]) -> Any:
+    def _request(
+        self, url: str, params: Optional[dict], cache_ttl: Optional[float] = None
+    ) -> Any:
         try:
+            if cache_ttl is not None:
+                return self.policy.get(
+                    self.session, url, params=params, timeout=self.timeout, cache_ttl=cache_ttl
+                )
             return self.policy.get(self.session, url, params=params, timeout=self.timeout)
         except requests.RequestException as exc:
             raise SatelliteAPIError(f"Request to {url} failed: {exc}") from exc
@@ -154,13 +160,17 @@ class SatelliteClient:
                 f"{response.text[:200]}"
             ) from exc
 
-    def _get(self, url: str, params: Optional[dict] = None) -> Any:
-        response = self._request(url, params)
+    def _get(
+        self, url: str, params: Optional[dict] = None, cache_ttl: Optional[float] = None
+    ) -> Any:
+        response = self._request(url, params, cache_ttl=cache_ttl)
         self._check(url, response)
         return self._json(url, response)
 
-    def _get_celestrak(self, url: str, params: dict, fmt: str) -> Any:
-        response = self._request(url, params)
+    def _get_celestrak(
+        self, url: str, params: dict, fmt: str, cache_ttl: Optional[float] = None
+    ) -> Any:
+        response = self._request(url, params, cache_ttl=cache_ttl)
         if _no_data(response.text):
             return [] if fmt in _JSON_FORMATS else ""
         self._check(url, response)
@@ -177,6 +187,7 @@ class SatelliteClient:
         group: Optional[str] = None,
         name: Optional[str] = None,
         fmt: str = "json",
+        cache_ttl: Optional[float] = None,
     ) -> Any:
         """Return current orbital elements from CelesTrak's GP service.
 
@@ -189,11 +200,14 @@ class SatelliteClient:
         as ``"csv"``, ``"xml"`` or ``"tle"`` (returned as a string). TLE
         output omits objects with catalogue numbers above 99999. A query
         that matches nothing returns an empty list (or an empty string).
+
+        ``cache_ttl`` overrides the policy's cache lifetime for this request;
+        use zero to bypass the cache without changing the shared policy.
         """
         params = _selector(norad_id, intdes, group, name)
         fmt = fmt.lower()
         params["FORMAT"] = fmt
-        return self._get_celestrak(CELESTRAK_GP_URL, params, fmt)
+        return self._get_celestrak(CELESTRAK_GP_URL, params, fmt, cache_ttl=cache_ttl)
 
     def satcat(
         self,
@@ -265,19 +279,23 @@ class SatelliteClient:
             params["alive"] = "true" if alive else "false"
         return self._get(f"{SATNOGS_DB_BASE_URL}/transmitters/", params)
 
-    def satnogs_tle(self, norad_id: Optional[int] = None) -> Any:
+    def satnogs_tle(
+        self, norad_id: Optional[int] = None, cache_ttl: Optional[float] = None
+    ) -> Any:
         """Return the latest two-line elements in SatNOGS DB, optionally for one ``norad_id``.
 
         Each entry has the name line ``tle0``, the element lines ``tle1``
         and ``tle2``, the ``tle_source`` and when it was ``updated``.
         SatNOGS carries elements for newly launched satellites that are not
         yet in the public catalogue, often under temporary catalogue
-        numbers.
+        numbers. ``cache_ttl`` overrides the policy's cache lifetime for this
+        request; use zero to bypass the cache without changing the shared
+        policy.
         """
         params: dict = {"format": "json"}
         if norad_id is not None:
             params["norad_cat_id"] = norad_id
-        return self._get(f"{SATNOGS_DB_BASE_URL}/tle/", params)
+        return self._get(f"{SATNOGS_DB_BASE_URL}/tle/", params, cache_ttl=cache_ttl)
 
     # -- SatNOGS Network -----------------------------------------------------
 
