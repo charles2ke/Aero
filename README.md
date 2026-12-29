@@ -729,9 +729,10 @@ pytest tests/test_website.py
   Separate dev/stage/prod credentials and access controls are the deployer's
   responsibility; the repository does not provision these environments.
 - **Security:** see [SECURITY.md](SECURITY.md). GitHub CodeQL has run on PRs;
-  repository administrators must verify code scanning, secret scanning and
-  Dependabot alerts are enabled and review their findings. A clean local
-  audit is not proof that repository history contains no secrets. Open Notify
+  repository administrators must enable private vulnerability reporting and
+  verify code scanning, secret scanning and Dependabot alerts are enabled and
+  review their findings. A clean local audit is not proof that repository
+  history contains no secrets. Open Notify
   supports HTTP only: `ISSClient.current_location()` and `people_in_space()`
   have no transport integrity; prefer the HTTPS `satellite_position()` source.
 - **Reliability:** HTTP clients use configurable request timeouts and raise
