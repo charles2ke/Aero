@@ -687,7 +687,9 @@ python -m pytest --cov=aero --cov-report=term-missing
 ```
 
 CI also runs a focused Ruff correctness check, `pip-audit` on the lock,
-and builds a wheel and source distribution. It fails if tests are skipped.
+and builds a wheel and source distribution. A separate job runs the tests on
+Python 3.11 with dependencies resolved from `requirements-ci.in`. CI fails if
+tests are skipped.
 For a smaller local installation:
 
 ```bash
@@ -748,11 +750,13 @@ pytest tests/test_website.py
   yet verified. The PyPI `aero` name belongs to another project.
 - **Dependency maintenance:** the lock targets Python 3.12 on Linux, not all
   supported platforms; library consumers resolve the ranges in
-  `pyproject.toml`. Dependabot is configured for pip and Actions. To refresh
+  `pyproject.toml`. Dependabot is configured for pip and Actions. The lock is
+  compiled from `requirements-ci.in` alone, so keep its runtime and MCP ranges
+  in step with `pyproject.toml`. To refresh
   the lock using Python 3.12 and pip-tools 7.7.0:
 
   ```bash
-  pip-compile --upgrade --allow-unsafe --extra=mcp --no-emit-index-url --no-emit-trusted-host --output-file=requirements-ci.txt pyproject.toml requirements-ci.in
+  pip-compile --upgrade --allow-unsafe --no-emit-index-url --no-emit-trusted-host --output-file=requirements-ci.txt requirements-ci.in
   ```
 
   Review and audit updates before merging. The CI lock pins versions, not

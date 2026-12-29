@@ -35,3 +35,24 @@ jobs:
           set -o pipefail
           python -m pytest --cov=aero --cov-report=term-missing -r s | tee /tmp/pytest-output.txt
           if grep -Eq '[0-9]+ skipped' /tmp/pytest-output.txt; then exit 1; fi
+
+  test-python-311:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-ci.in
+      - name: Install dependencies resolved for Python 3.11
+        run: |
+          python -m pip install -r requirements-ci.in
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m playwright install --with-deps chromium
+      - name: Test
+        run: |
+          set -o pipefail
+          python -m pytest -r s | tee /tmp/pytest-output.txt
+          if grep -Eq '[0-9]+ skipped' /tmp/pytest-output.txt; then exit 1; fi

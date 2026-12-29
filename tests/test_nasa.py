@@ -47,6 +47,10 @@ def test_request_errors_do_not_include_credentials():
     client = nasa.NASAClient(api_key="private-key", session=session)
     with pytest.raises(nasa.NASAAPIError) as error:
         client.neo_lookup("123")
+    endpoint = f"{nasa.NASA_API_BASE_URL}/neo/rest/v1/neo/123"
+    assert str(error.value) == (
+        f"NASA API request to {endpoint} failed (ConnectionError)"
+    )
     assert "private-key" not in "".join(traceback.format_exception(error.value))
 
     session.get.side_effect = None
@@ -55,15 +59,21 @@ def test_request_errors_do_not_include_credentials():
     )
     with pytest.raises(nasa.NASAAPIError, match="403") as error:
         client.neo_lookup("123")
-    assert "private-key" not in str(error.value)
+    assert endpoint in str(error.value)
+    assert "private-key" not in "".join(traceback.format_exception(error.value))
 
 
 def test_invalid_json_raises_service_error():
     session = MagicMock()
     session.get.return_value = _mock_response(None)
     session.get.return_value.json.side_effect = ValueError("invalid JSON")
-    with pytest.raises(nasa.NASAAPIError, match="invalid JSON"):
+    with pytest.raises(nasa.NASAAPIError) as error:
         nasa.NASAClient(session=session).neo_lookup("123")
+    assert str(error.value) == (
+        f"NASA API request to {nasa.NASA_API_BASE_URL}/neo/rest/v1/neo/123 "
+        "returned invalid JSON (ValueError)"
+    )
+    assert error.value.__suppress_context__
 
 
 def test_apod_latest_uses_science_nasa_without_api_key():

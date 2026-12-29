@@ -140,16 +140,22 @@ class NASAClient:
             kwargs["headers"] = headers
         try:
             response = self.session.get(url, **kwargs)
-        except requests.RequestException:
-            raise NASAAPIError("NASA API request failed") from None
+        except requests.RequestException as exc:
+            raise NASAAPIError(
+                f"NASA API request to {url} failed ({type(exc).__name__})"
+            ) from None
         if not response.ok:
             raise NASAAPIError(
-                f"NASA API request failed with status {response.status_code}"
+                f"NASA API request to {url} failed "
+                f"with status {response.status_code}"
             )
         try:
             return response.json()
-        except ValueError:
-            raise NASAAPIError("NASA API returned invalid JSON") from None
+        except ValueError as exc:
+            raise NASAAPIError(
+                f"NASA API request to {url} returned invalid JSON "
+                f"({type(exc).__name__})"
+            ) from None
 
     def _get(self, url: str, params: Optional[dict] = None) -> Any:
         """GET an ``api.nasa.gov`` endpoint, adding the API key."""
