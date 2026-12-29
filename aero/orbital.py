@@ -383,6 +383,29 @@ def _validate_eccentricity(eccentricity: float) -> None:
         raise ValueError("eccentricity must be finite, non-negative and not 1 (parabolic)")
 
 
+def _elliptic_kepler(anomaly: float, eccentricity: float) -> Tuple[float, float]:
+    """Return elliptic Kepler residual and derivative with near-zero precision."""
+    if abs(anomaly) < 0.1:
+        sine_term = anomaly**3 / 6.0
+        sine_minus_anomaly = sine_term
+        cosine_term = anomaly**2 / 2.0
+        cosine_minus_one = cosine_term
+        for k in range(2, 12):
+            sine_term *= -(anomaly * anomaly) / ((2 * k) * (2 * k + 1))
+            cosine_term *= -(anomaly * anomaly) / ((2 * k - 1) * (2 * k))
+            sine_minus_anomaly += sine_term
+            cosine_minus_one += cosine_term
+        return (
+            (1.0 - eccentricity) * anomaly
+            + eccentricity * sine_minus_anomaly,
+            (1.0 - eccentricity) + eccentricity * cosine_minus_one,
+        )
+    return (
+        anomaly - eccentricity * math.sin(anomaly),
+        1.0 - eccentricity * math.cos(anomaly),
+    )
+
+
 def mean_to_true_anomaly(mean_anomaly: float, eccentricity: float) -> float:
     """Return the true anomaly for a mean anomaly by solving Kepler's equation.
 
@@ -397,7 +420,12 @@ def mean_to_true_anomaly(mean_anomaly: float, eccentricity: float) -> float:
     if e < 1:
         mean = math.radians(math.remainder(mean_anomaly, 360.0))
         anomaly = _increasing_root(
-            lambda x: (x - e * math.sin(x) - mean, 1.0 - e * math.cos(x)), mean - e, mean + e
+            lambda x: (
+                _elliptic_kepler(x, e)[0] - mean,
+                _elliptic_kepler(x, e)[1],
+            ),
+            mean - e,
+            mean + e,
         )
         half = anomaly / 2.0
         return _angle(
@@ -429,13 +457,24 @@ def true_to_mean_anomaly(true_anomaly: float, eccentricity: float) -> float:
     e = eccentricity
     nu = math.radians(math.remainder(true_anomaly, 360.0))
     if e < 1:
-        anomaly = math.atan2(math.sqrt(1.0 - e * e) * math.sin(nu), e + math.cos(nu))
-        mean = math.degrees(anomaly - e * math.sin(anomaly)) % 360.0
+        anomaly = 2.0 * math.atan(
+            math.sqrt((1.0 - e) / (1.0 + e)) * math.tan(nu / 2.0)
+        )
+        mean = math.degrees(_elliptic_kepler(anomaly, e)[0]) % 360.0
         return 0.0 if mean >= 360.0 else mean
     if 1.0 + e * math.cos(nu) <= 0:
         raise ValueError("true_anomaly is beyond the asymptote of the hyperbola")
     anomaly = 2.0 * math.atanh(math.sqrt((e - 1.0) / (e + 1.0)) * math.tan(nu / 2.0))
     return math.degrees(e * math.sinh(anomaly) - anomaly)
+
+
+def _signed_elliptic_mean(true_anomaly: float, eccentricity: float) -> float:
+    """Return elliptic mean anomaly in signed degrees, without wrapping."""
+    nu = math.radians(math.remainder(true_anomaly, 360.0))
+    anomaly = 2.0 * math.atan(
+        math.sqrt((1.0 - eccentricity) / (1.0 + eccentricity)) * math.tan(nu / 2.0)
+    )
+    return math.degrees(_elliptic_kepler(anomaly, eccentricity)[0])
 
 
 def propagate_elements(
@@ -449,7 +488,10 @@ def propagate_elements(
     if not math.isfinite(seconds):
         raise ValueError("seconds must be finite")
     mean_motion = math.sqrt(mu / abs(elements.semi_major_axis)) / abs(elements.semi_major_axis)
-    mean = true_to_mean_anomaly(elements.true_anomaly, elements.eccentricity)
+    if elements.eccentricity < 1:
+        mean = _signed_elliptic_mean(elements.true_anomaly, elements.eccentricity)
+    else:
+        mean = true_to_mean_anomaly(elements.true_anomaly, elements.eccentricity)
     true = mean_to_true_anomaly(
         mean + math.degrees(mean_motion * seconds), elements.eccentricity
     )

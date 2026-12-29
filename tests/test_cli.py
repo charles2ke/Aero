@@ -63,6 +63,29 @@ def test_invalid_values_exit_with_an_error(capsys):
     assert capsys.readouterr().err.startswith("aero: ")
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["orbit", "nan"],
+        ["orbit", "inf"],
+        ["orbit", "-1000"],
+        ["hohmann", "nan", "7e6"],
+        ["hohmann", "300000", "nan"],
+        ["hohmann", "-1000", "7e6"],
+    ],
+)
+def test_orbital_altitudes_must_be_finite_and_non_negative(arguments, capsys):
+    assert cli.main([*arguments, "--json"]) == 1
+    assert "altitude" in capsys.readouterr().err
+
+
+def test_oversized_finite_orbit_altitude_exits_gracefully(capsys):
+    assert cli.main(["orbit", "1e308", "--json"]) == 1
+    error = capsys.readouterr().err
+    assert error.startswith("aero: ")
+    assert "Traceback" not in error
+
+
 @needs_sgp4
 def test_passes_use_the_disk_cache_between_runs(celestrak, capsys):
     arguments = [

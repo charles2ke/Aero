@@ -233,6 +233,62 @@ def test_search_caches_empty_results():
     assert first["count"] == second["count"] == 0
 
 
+def test_search_cache_does_not_extend_age_on_a_hit(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(mcp_server._time, "monotonic", lambda: clock[0])
+    client = _client()
+    tools = mcp_server.SatelliteTools(client, cache_ttl=10.0)
+
+    tools.search_satellites("ISS")
+    clock[0] = 8.0
+    tools.search_satellites("iss")
+    clock[0] = 11.0
+    tools.search_satellites("ISS")
+
+    assert client.elements.call_count == 2
+
+
+def test_search_cache_respects_policy_response_age(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(mcp_server._time, "monotonic", lambda: clock[0])
+    response = _http_response(json.dumps([ISS_OMM]))
+    response._aero_cache_time = 92.0
+    policy = MagicMock()
+    policy.get.return_value = response
+    client = SatelliteClient(session=requests.Session(), policy=policy)
+    tools = mcp_server.SatelliteTools(client, cache_ttl=10.0)
+
+    tools.search_satellites("ISS")
+    clock[0] = 102.0
+    tools.search_satellites("ISS")
+
+    assert policy.get.call_count == 2
+
+
+def test_search_cache_expires_at_original_policy_fetch_age(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(mcp_server._time, "monotonic", lambda: clock[0])
+    fresh_record = {**ISS_OMM, "OBJECT_NAME": "ISS updated"}
+    session = requests.Session()
+    session.get = MagicMock(
+        side_effect=[
+            _http_response(json.dumps([ISS_OMM])),
+            _http_response(json.dumps([fresh_record])),
+        ]
+    )
+    client = SatelliteClient(session=session)
+    client.elements(name="ISS", cache_ttl=120.0)
+
+    clock[0] = 119.0
+    tools = mcp_server.SatelliteTools(client, cache_ttl=120.0)
+    assert tools.search_satellites("ISS")["satellites"][0]["name"] == "ISS (ZARYA)"
+    assert session.get.call_count == 1
+
+    clock[0] = 120.0
+    assert tools.search_satellites("ISS")["satellites"][0]["name"] == "ISS updated"
+    assert session.get.call_count == 2
+
+
 def test_numeric_search_reuses_cached_celestrak_elements():
     client = _client()
     tools = mcp_server.SatelliteTools(client)
@@ -314,6 +370,67 @@ def test_tools_keep_compatibility_with_legacy_client_overrides():
 
     assert entry["source"] == "SatNOGS DB"
     assert entry["elements"] == ISS_TLE
+
+
+def test_element_cache_expires_at_original_policy_fetch_age(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(mcp_server._time, "monotonic", lambda: clock[0])
+    fresh_record = {**ISS_OMM, "OBJECT_NAME": "ISS updated"}
+    session = requests.Session()
+    session.get = MagicMock(
+        side_effect=[
+            _http_response(json.dumps([ISS_OMM])),
+            _http_response(json.dumps([fresh_record])),
+        ]
+    )
+    client = SatelliteClient(session=session)
+    client.elements(norad_id=25544, cache_ttl=120.0)
+
+    clock[0] = 119.0
+    tools = mcp_server.SatelliteTools(client, cache_ttl=120.0)
+    assert tools._elements(25544)[1]["name"] == "ISS (ZARYA)"
+    assert session.get.call_count == 1
+
+    clock[0] = 120.0
+    assert tools._elements(25544)[1]["name"] == "ISS updated"
+    assert session.get.call_count == 2
+
+
+def test_satnogs_fallback_cache_expires_with_celestrak_no_match(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(mcp_server._time, "monotonic", lambda: clock[0])
+
+    class TimedClient:
+        def __init__(self):
+            self.element_calls = 0
+            self.tle_calls = 0
+            self.cache_time = None
+
+        def _reset_request_cache_time(self):
+            self.cache_time = None
+
+        def _request_cache_time(self):
+            return self.cache_time
+
+        def elements(self, norad_id=None, cache_ttl=None):
+            self.element_calls += 1
+            self.cache_time = 91.0 if self.element_calls == 1 else clock[0]
+            return []
+
+        def satnogs_tle(self, norad_id=None, cache_ttl=None):
+            self.tle_calls += 1
+            self.cache_time = 100.0 if self.tle_calls == 1 else clock[0]
+            return [{"tle1": ISS_TLE[0], "tle2": ISS_TLE[1]}]
+
+    client = TimedClient()
+    tools = mcp_server.SatelliteTools(client, cache_ttl=10.0)
+
+    tools._elements(25544)
+    clock[0] = 102.0
+    tools._elements(25544)
+
+    assert client.element_calls == 2
+    assert client.tle_calls == 2
 
 
 def test_concurrent_element_lookups_share_a_fetch():

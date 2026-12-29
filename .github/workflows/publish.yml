@@ -39,7 +39,7 @@ jobs:
       - name: Test the wheel
         run: |
           wheel=$(ls dist/*.whl)
-          python -m pip install "${wheel}[mcp]" pytest
+          python -m pip install "${wheel}[mcp,units]" pytest
           rm -rf aero
           python -m pytest --ignore tests/test_site_files.py --ignore tests/test_website.py
 

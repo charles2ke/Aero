@@ -85,6 +85,18 @@ def test_landing_roll_is_close_to_the_integrated_motion():
 
 
 @pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"cd": 0.1, "friction": 0.0},
+        {"cl": 1.0, "cd": 0.0, "friction": 0.4},
+    ],
+)
+def test_landing_roll_rejects_no_braking_force(kwargs):
+    with pytest.raises(ValueError, match="braking force|friction"):
+        performance.landing_ground_roll(cl_max=1.5, **JET, **kwargs)
+
+
+@pytest.mark.parametrize(
     "call",
     [
         lambda: performance.stall_speed(0.0, 1.2, 16.0, 1.5),

@@ -26,6 +26,7 @@ once.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import math
@@ -91,6 +92,12 @@ def _normalized_params(params: Any) -> Optional[list]:
     return [[name, [value for field, value in pairs if field == name]] for name in names]
 
 
+def _normalized_query(query: str) -> list:
+    pairs = parse_qsl(query, keep_blank_values=True)
+    names = sorted({name for name, _ in pairs})
+    return [[name, [value for field, value in pairs if field == name]] for name in names]
+
+
 def _sensitive_name(name: Any) -> bool:
     text = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
     if not text:
@@ -103,7 +110,7 @@ def _sensitive_name(name: Any) -> bool:
             "techport_token",
         }
         or text.endswith((
-            "_key", "_token", "_secret", "_signature", "_password",
+            "_key", "_token", "_secret", "_signature", "_password", "_authorization",
             "apikey", "accesskey", "accesstoken", "clientsecret", "credential", "credentials",
         ))
     )
@@ -120,6 +127,30 @@ def _sensitive_url(url: str) -> bool:
         _sensitive_name(name)
         for name, _ in parse_qsl(urlsplit(url).query, keep_blank_values=True)
     )
+
+
+def _sensitive_response_metadata(response: Any, params: Mapping[str, Any]) -> bool:
+    response_url = getattr(response, "url", None) or ""
+    try:
+        response_parts = urlsplit(response_url)
+        if response_parts.username is not None or (
+            response_parts.query
+            and (
+                _sensitive_url(response_url)
+                or _normalized_query(response_parts.query) != _normalized_params(params)
+            )
+        ):
+            return True
+    except (TypeError, ValueError):
+        return True
+    for name, value in getattr(response, "headers", {}).items():
+        normalized = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
+        if _sensitive_name(name) or normalized in {
+            "set_cookie", "www_authenticate", "proxy_authenticate",
+            "authentication_info", "proxy_authentication_info", "location",
+        }:
+            return True
+    return False
 
 
 def _has_custom_session_headers(session: requests.Session) -> bool:
@@ -145,7 +176,10 @@ def _session_auth_present(session: requests.Session, url: str) -> bool:
                 return True
         except TypeError:
             pass
-    if session.cert or session.proxies or _has_custom_session_headers(session):
+    if (
+        session.cert or session.proxies or session.verify is not True
+        or _has_custom_session_headers(session)
+    ):
         return True
     if getattr(session, "trust_env", False):
         try:
@@ -248,6 +282,8 @@ class RequestPolicy:
             or kwargs.get("cookies") is not None
             or kwargs.get("cert") is not None
             or kwargs.get("proxies")
+            or kwargs.get("verify", True) is not True
+            or not kwargs.get("allow_redirects", True)
             or _session_auth_present(session, url)
             or not isinstance(params, Mapping)
             or _sensitive_url(url)
@@ -274,7 +310,7 @@ class RequestPolicy:
                 no_match = _host(url) == "celestrak.org" and _celestrak_no_data(response)
                 if response.ok or no_match:
                     self._remember(key, response)
-                    if on_disk:
+                    if on_disk and not _sensitive_response_metadata(response, params):
                         self._write(key, response)
                 return response, True
             return response, False
@@ -290,6 +326,20 @@ class RequestPolicy:
             self._cache.clear()
         for path in self._files():
             path.unlink(missing_ok=True)
+
+    def invalidate(self, url: str, params: Optional[Mapping[str, Any]] = None) -> None:
+        """Forget a cached response for ``url`` and ``params``, in memory and on disk."""
+        normalized = _normalized_params(params or {})
+        if normalized is None:
+            return
+        key = json.dumps([url, normalized])
+        with self._lock:
+            self._cache.pop(key, None)
+        if self.cache_dir is not None:
+            try:
+                self._path(key).unlink(missing_ok=True)
+            except OSError:
+                pass
 
     # -- internal helpers -------------------------------------------------
 
@@ -368,8 +418,10 @@ class RequestPolicy:
             return entry[1]
 
     def _remember(self, key: str, response: Any, age: float = 0.0) -> None:
+        cached_at = time.monotonic() - age
+        response._aero_cache_time = cached_at
         with self._lock:
-            self._cache[key] = (time.monotonic() - age, response)
+            self._cache[key] = (cached_at, response)
             self._cache.move_to_end(key)
             while len(self._cache) > self.max_entries:
                 self._cache.popitem(last=False)
@@ -388,10 +440,29 @@ class RequestPolicy:
             age = time.time() - entry["saved"]
             if entry["key"] != key or not 0 <= age < ttl:
                 return None
+            if "body" not in entry:
+                return None
+            if (
+                not isinstance(entry["status"], int)
+                or isinstance(entry["status"], bool)
+                or not 100 <= entry["status"] <= 599
+                or not isinstance(entry["headers"], dict)
+                or any(
+                    not isinstance(name, str) or not isinstance(value, str)
+                    for name, value in entry["headers"].items()
+                )
+                or not isinstance(entry["url"], (str, type(None)))
+                or not isinstance(entry["encoding"], (str, type(None)))
+                or not isinstance(entry["reason"], (str, type(None)))
+            ):
+                return None
             response = requests.Response()
             response.status_code = entry["status"]
-            response.encoding = "utf-8"
-            response._content = entry["text"].encode("utf-8")
+            response._content = base64.b64decode(entry["body"], validate=True)
+            response.headers = requests.structures.CaseInsensitiveDict(entry["headers"])
+            response.url = entry["url"]
+            response.encoding = entry["encoding"]
+            response.reason = entry["reason"]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return None
         self._remember(key, response, age)
@@ -402,15 +473,15 @@ class RequestPolicy:
             "key": key,
             "saved": time.time(),
             "status": response.status_code,
-            "text": response.text,
+            "body": base64.b64encode(response.content).decode("ascii"),
+            "headers": dict(response.headers),
+            "url": response.url,
+            "encoding": response.encoding,
+            "reason": response.reason,
         }
         temporary = None
         try:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
-            longest = max(self._default_ttl, *self._ttls.values(), 0.0)
-            for path in self._files():
-                if time.time() - path.stat().st_mtime > longest:
-                    path.unlink(missing_ok=True)
             with tempfile.NamedTemporaryFile(
                 "w", encoding="utf-8", dir=self.cache_dir, suffix=".tmp", delete=False
             ) as file:

@@ -183,8 +183,19 @@ def landing_ground_roll(
     speed; ``friction`` is the braking friction coefficient (about 0.4 on
     dry concrete). The approach, flare and reaction time are not included.
     """
-    _not_negative(cl=cl, cd=cd, friction=friction)
+    _not_negative(cl=cl, cd=cd)
+    _positive(friction=friction)
     speed = 1.3 * stall_speed(mass, rho, area, cl_max)
+    touchdown_pressure_force = 0.5 * rho * speed**2 * area
+    touchdown_wheel_load = max(
+        0.0, mass * STANDARD_GRAVITY - touchdown_pressure_force * cl
+    )
+    touchdown_braking_force = (
+        touchdown_pressure_force * cd + friction * touchdown_wheel_load
+    )
+    if touchdown_braking_force <= 0:
+        raise ValueError("braking force must be positive at touchdown")
+
     pressure_force = 0.5 * rho * (0.7 * speed) ** 2 * area
     wheel_load = max(0.0, mass * STANDARD_GRAVITY - pressure_force * cl)
     force = pressure_force * cd + friction * wheel_load

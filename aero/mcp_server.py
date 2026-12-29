@@ -381,21 +381,24 @@ class SatelliteTools:
         with self._lock:
             self._cache[norad_id] = (_time.monotonic(), entry)
 
-    def _fetch_elements(self, norad_id: int) -> Dict[str, Any]:
+    def _fetch_elements_with_age(self, norad_id: int) -> Tuple[Dict[str, Any], float]:
         celestrak_error: Optional[SatelliteAPIError] = None
+        celestrak_cached_at: Optional[float] = None
         try:
-            records = _records(
-                self._element_request("elements", norad_id=norad_id), "CelesTrak"
+            response, cached_at = self._element_request(
+                "elements", norad_id=norad_id
             )
+            records = _records(response, "CelesTrak")
+            if not records:
+                celestrak_cached_at = cached_at
         except SatelliteAPIError as exc:
             records, celestrak_error = [], exc
         if records:
-            return _gp_entry(records[0])
+            return _gp_entry(records[0]), cached_at
         # SatNOGS DB carries new satellites before the public catalogue does.
         try:
-            tles = _records(
-                self._element_request("satnogs_tle", norad_id=norad_id), "SatNOGS DB"
-            )
+            response, cached_at = self._element_request("satnogs_tle", norad_id=norad_id)
+            tles = _records(response, "SatNOGS DB")
         except SatelliteAPIError as exc:
             if celestrak_error is not None:
                 raise SatelliteAPIError(f"{celestrak_error}; {exc}") from exc
@@ -406,7 +409,11 @@ class SatelliteTools:
                     "source": "SatNOGS DB",
                     "name": _tle_name(tle.get("tle0")),
                     "elements": [str(tle["tle1"]), str(tle["tle2"])],
-                }
+                }, (
+                    min(celestrak_cached_at, cached_at)
+                    if celestrak_cached_at is not None
+                    else cached_at
+                )
         if celestrak_error is not None:
             raise celestrak_error
         raise ValueError(
@@ -414,7 +421,10 @@ class SatelliteTools:
             "it may have decayed, be classified or not be catalogued yet"
         )
 
-    def _element_request(self, method_name: str, **kwargs: Any) -> Any:
+    def _fetch_elements(self, norad_id: int) -> Dict[str, Any]:
+        return self._fetch_elements_with_age(norad_id)[0]
+
+    def _element_request(self, method_name: str, **kwargs: Any) -> Tuple[Any, float]:
         method = getattr(self.client, method_name)
         try:
             parameters = inspect.signature(method).parameters.values()
@@ -426,7 +436,16 @@ class SatelliteTools:
             for parameter in parameters
         ):
             kwargs["cache_ttl"] = self.cache_ttl
-        return method(**kwargs)
+        reset_cache_time = getattr(self.client, "_reset_request_cache_time", None)
+        has_cache_time = callable(reset_cache_time)
+        if has_cache_time:
+            reset_cache_time()
+        result = method(**kwargs)
+        get_cache_time = getattr(self.client, "_request_cache_time", None)
+        cached_at = get_cache_time() if has_cache_time and callable(get_cache_time) else None
+        if not isinstance(cached_at, (int, float)) or isinstance(cached_at, bool):
+            cached_at = _time.monotonic()
+        return result, cached_at
 
     def _elements(self, norad_id: Any) -> Tuple[int, Dict[str, Any]]:
         norad_id = _norad(norad_id)
@@ -444,14 +463,14 @@ class SatelliteTools:
         if not fetch:
             return norad_id, future.result()
         try:
-            entry = self._fetch_elements(norad_id)
+            entry, cached_at = self._fetch_elements_with_age(norad_id)
         except BaseException as exc:
             with self._lock:
                 del self._in_flight[norad_id]
             future.set_exception(exc)
             raise
         with self._lock:
-            self._cache[norad_id] = (_time.monotonic(), entry)
+            self._cache[norad_id] = (cached_at, entry)
             del self._in_flight[norad_id]
         future.set_result(entry)
         return norad_id, entry
@@ -489,6 +508,7 @@ class SatelliteTools:
             cached = self._search_cache.get(selector)
             if cached is not None and _time.monotonic() - cached[0] < self.cache_ttl:
                 records = cached[1]
+                cached_at = cached[0]
             else:
                 records = None
                 if selector[0] == "norad_id":
@@ -500,12 +520,11 @@ class SatelliteTools:
                         and isinstance(element_cache[1].get("elements"), dict)
                     ):
                         records = [element_cache[1]["elements"]]
+                        cached_at = element_cache[0]
         if records is None:
-            records = _records(
-                self._element_request("elements", **selector_args), "CelesTrak"
-            )
+            response, cached_at = self._element_request("elements", **selector_args)
+            records = _records(response, "CelesTrak")
         with self._lock:
-            cached_at = _time.monotonic()
             self._search_cache[selector] = (cached_at, records)
             for record in records:
                 norad_id = _integer(record.get("NORAD_CAT_ID"))

@@ -1,6 +1,7 @@
 """Tests for aero.policy and how the data clients use it. HTTP is stubbed."""
 
 import json
+import os
 import threading
 from datetime import datetime, timezone
 from email.utils import format_datetime
@@ -158,6 +159,23 @@ def test_basic_url_userinfo_bypasses_cache():
     assert session.get.call_count == 2
 
 
+def test_redirect_disabled_requests_bypass_cache():
+    session = session_with(reply(status=302), reply("final"))
+    shared = RequestPolicy()
+
+    assert shared.get(session, URL, allow_redirects=False).status_code == 302
+    assert shared.get(session, URL).text == "final"
+    assert shared.get(session, URL).text == "final"
+    assert shared.get(session, URL, allow_redirects=False).text == "final"
+    assert session.get.call_count == 3
+
+    reverse = session_with(reply("final"), reply(status=302))
+    shared = RequestPolicy()
+    assert shared.get(reverse, URL).text == "final"
+    assert shared.get(reverse, URL, allow_redirects=False).status_code == 302
+    assert reverse.get.call_count == 2
+
+
 @pytest.mark.parametrize("header", ["Authorization", "Cookie", "X-API-Key", "x-auth-token"])
 def test_sensitive_session_headers_bypass_cache(header):
     session = requests.Session()
@@ -253,6 +271,19 @@ def test_session_proxies_bypass_cache():
     shared = RequestPolicy()
     shared.get(session, URL)
     shared.get(session, URL)
+    assert session.get.call_count == 2
+
+
+@pytest.mark.parametrize("session_verify, request_kwargs", [(False, {}), (True, {"verify": False})])
+def test_unverified_tls_requests_do_not_share_cache(session_verify, request_kwargs):
+    session = requests.Session()
+    session.trust_env = False
+    session.verify = session_verify
+    session.get = MagicMock(side_effect=[reply("unverified"), reply("verified")])
+    shared = RequestPolicy()
+    assert shared.get(session, URL, **request_kwargs).text == "unverified"
+    session.verify = True
+    assert shared.get(session, URL).text == "verified"
     assert session.get.call_count == 2
 
 
@@ -465,13 +496,152 @@ def test_shorter_ttl_rechecks_a_shared_cached_result(monkeypatch, clock):
 def test_disk_cache_lasts_between_policies(tmp_path, clock):
     session = session_with(reply('["é"]'))
     first = RequestPolicy(cache_dir=tmp_path / "new")
-    first.get(session, CELESTRAK, params={"CATNR": 25544})
+    original = first.get(session, CELESTRAK, params={"CATNR": 25544})
+    assert original._aero_cache_time == clock[0]
     clock[0] += 7000
     second = RequestPolicy(cache_dir=tmp_path / "new")
-    assert second.get(session, CELESTRAK, params={"CATNR": 25544}).json() == ["é"]
+    cached = second.get(session, CELESTRAK, params={"CATNR": 25544})
+    assert cached.json() == ["é"]
+    assert cached._aero_cache_time == original._aero_cache_time
     assert session.get.call_count == 1
     clock[0] += 200
     second.get(session, CELESTRAK, params={"CATNR": 25544})
+    assert session.get.call_count == 2
+
+
+def test_disk_cache_preserves_response_bytes_and_metadata(tmp_path):
+    original = reply()
+    original._content = b"\x00\xffbinary"
+    original.encoding = "latin-1"
+    original.url = "https://example.org/final"
+    original.reason = "OK"
+    original.headers.update({"Content-Type": "application/octet-stream", "X-Source": "test"})
+    session = session_with(original)
+    RequestPolicy(cache_dir=tmp_path).get(session, URL)
+
+    cached = RequestPolicy(cache_dir=tmp_path).get(session, URL)
+
+    assert cached.content == original.content
+    assert cached.headers == original.headers
+    assert cached.url == original.url
+    assert cached.encoding == original.encoding
+    assert cached.reason == original.reason
+    assert cached.text == original.text
+    assert session.get.call_count == 1
+
+
+def test_disk_cache_accepts_final_url_with_original_request_params(tmp_path):
+    params = {"CATNR": 25544, "FORMAT": "json"}
+    prepared = requests.Request("GET", CELESTRAK, params=params).prepare()
+    response = reply("[]")
+    response.url = prepared.url
+    response.request = prepared
+    session = session_with(response)
+
+    RequestPolicy(cache_dir=tmp_path).get(session, CELESTRAK, params=params)
+    cached = RequestPolicy(cache_dir=tmp_path).get(session, CELESTRAK, params=params)
+
+    assert cached.url == prepared.url
+    assert session.get.call_count == 1
+
+
+def test_redirect_added_query_is_not_written_to_disk(tmp_path):
+    response = reply("redirected")
+    response.url = f"{URL}?tracking=private"
+    session = session_with(response)
+
+    RequestPolicy(cache_dir=tmp_path).get(session, URL)
+    assert list(tmp_path.iterdir()) == []
+    RequestPolicy(cache_dir=tmp_path).get(session, URL)
+
+    assert session.get.call_count == 2
+
+
+def test_legacy_disk_entries_are_refetched(tmp_path):
+    session = session_with(reply("initial"), reply("fresh"))
+    RequestPolicy(cache_dir=tmp_path).get(session, URL)
+    (path,) = tmp_path.iterdir()
+    current = json.loads(path.read_text())
+    path.write_text(json.dumps({
+        "key": current["key"],
+        "saved": current["saved"],
+        "status": 200,
+        "text": "lossy legacy data",
+    }))
+
+    refreshed = RequestPolicy(cache_dir=tmp_path).get(session, URL)
+
+    assert refreshed.text == "fresh"
+    assert session.get.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [("body", "not-base64!"), ("status", "200"), ("headers", {"X": None}),
+     ("encoding", []), ("reason", {}), ("url", [])],
+)
+def test_corrupt_response_metadata_is_refetched(tmp_path, field, value):
+    session = session_with(reply("initial"), reply("fresh"))
+    RequestPolicy(cache_dir=tmp_path).get(session, URL)
+    (path,) = tmp_path.iterdir()
+    entry = json.loads(path.read_text())
+    entry[field] = value
+    path.write_text(json.dumps(entry))
+
+    assert RequestPolicy(cache_dir=tmp_path).get(session, URL).text == "fresh"
+    assert session.get.call_count == 2
+
+
+def test_invalidate_removes_memory_and_disk_entries(tmp_path):
+    session = session_with(reply("first"), reply("second"))
+    RequestPolicy(cache_dir=tmp_path).get(session, URL, params={"id": 1})
+    shared = RequestPolicy(cache_dir=tmp_path)
+    shared.invalidate(URL, {"id": 1})
+
+    cached = RequestPolicy(cache_dir=tmp_path).get(session, URL, params={"id": 1})
+
+    assert cached.text == "second"
+    assert session.get.call_count == 2
+
+
+def test_disk_entries_survive_other_policies_with_different_ttls(tmp_path, clock):
+    session = session_with(reply("long-lived"), reply("unrelated"))
+    RequestPolicy(cache_ttl=5, cache_dir=tmp_path).get(session, URL, cache_ttl=3600)
+    long_lived_file = next(tmp_path.iterdir())
+    os.utime(long_lived_file, (clock[0], clock[0]))
+    clock[0] += 4000
+
+    RequestPolicy(cache_ttl=5, cache_dir=tmp_path).get(session, f"{URL}/other")
+    cached = RequestPolicy(cache_ttl=7200, cache_dir=tmp_path).get(session, URL)
+
+    assert cached.text == "long-lived"
+    assert session.get.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "headers, response_url",
+    [
+        ({"Set-Cookie": "session=secret"}, URL),
+        ({"Proxy-Authorization": "Basic secret"}, URL),
+        ({"X-Proxy-Authorization": "******"}, URL),
+        ({"Location": "https://example.org/next?api_key=secret"}, URL),
+        ({}, "https://example.org/data?token=secret"),
+    ],
+)
+def test_sensitive_response_metadata_is_not_written_to_disk(
+    tmp_path, headers, response_url
+):
+    response = reply("private")
+    response.headers.update(headers)
+    response.url = response_url
+    session = session_with(response)
+    shared = RequestPolicy(cache_dir=tmp_path)
+
+    first = shared.get(session, URL)
+    assert shared.get(session, URL) is first
+    assert list(tmp_path.iterdir()) == []
+
+    RequestPolicy(cache_dir=tmp_path).get(session, URL)
     assert session.get.call_count == 2
 
 

@@ -1944,7 +1944,7 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
           <p class="api-client"><code>RequestPolicy(cache_ttl: Optional[Union[float, Mapping[str, float]]] = None, retries: int = 2, backoff: float = 1.0, max_entries: int = 256, cache_dir: Optional[Union[str, os.PathLike]] = None)</code></p>
         </div>
         <details class="api-details">
-          <summary><span class="api-count">3 methods</span><span class="sr-only"> in aero.policy</span></summary>
+          <summary><span class="api-count">4 methods</span><span class="sr-only"> in aero.policy</span></summary>
           <dl class="api-list">
             <div class="api-entry" id="api-policy-ttl" data-kind="method">
               <dt><code><span class="api-name">ttl</span>(url: str) -&gt; float</code></dt>
@@ -1957,6 +1957,10 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
             <div class="api-entry" id="api-policy-clear" data-kind="method">
               <dt><code><span class="api-name">clear</span>() -&gt; None</code></dt>
               <dd>Forget every cached response, in memory and in cache_dir.</dd>
+            </div>
+            <div class="api-entry" id="api-policy-invalidate" data-kind="method">
+              <dt><code><span class="api-name">invalidate</span>(url: str, params: Optional[Mapping[str, Any]] = None) -&gt; None</code></dt>
+              <dd>Forget a cached response for url and params, in memory and on disk.</dd>
             </div>
           </dl>
         </details>

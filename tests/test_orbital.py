@@ -270,6 +270,45 @@ def test_propagate_handles_a_parabola():
     assert seconds == pytest.approx(5000.0, rel=1e-9)
 
 
+def test_inbound_near_parabolic_propagation_preserves_position():
+    mu = 1.32712440018e20
+    elements = (1e16, 0.9999999, 0.0, 0.0, 0.0, 359.9)
+    r, v = orbital.state_from_elements(mu, elements)
+    later = orbital.propagate_elements(mu, elements, 0.0)
+    later_r, later_v = orbital.state_from_elements(mu, later)
+    assert later.true_anomaly == pytest.approx(359.9, abs=1e-9)
+    assert math.dist(later_r, r) < 1e-3
+    assert math.dist(later_v, v) < 1e-6
+
+
+def test_inbound_near_parabolic_nonzero_propagation_agrees():
+    mu = 1.32712440018e20
+    elements = (1e16, 0.9999999, 0.0, 0.0, 0.0, 359.9)
+    r, v = orbital.state_from_elements(mu, elements)
+    for seconds in (1000.0, -1000.0):
+        later = orbital.propagate_elements(mu, elements, seconds)
+        expected_r, expected_v = orbital.state_from_elements(mu, later)
+        found_r, found_v = orbital.propagate(mu, r, v, seconds)
+        assert math.dist(found_r, expected_r) < 1.0
+        assert math.dist(found_v, expected_v) < 1e-3
+
+
+@pytest.mark.parametrize("anomaly", [-120.0, 120.0])
+@pytest.mark.parametrize("seconds", [-1000.0, 0.0, 1000.0])
+def test_hyperbolic_propagation_preserves_unbounded_mean_anomaly(anomaly, seconds):
+    mu = orbital.EARTH_MU
+    elements = (-7.0e6, 1.5, 51.6, 10.0, 20.0, anomaly)
+    mean = orbital.true_to_mean_anomaly(anomaly, elements[1])
+    assert abs(mean) > 180.0
+    assert orbital.mean_to_true_anomaly(mean, elements[1]) == pytest.approx(anomaly)
+    mean_motion = math.sqrt(mu / abs(elements[0])) / abs(elements[0])
+    expected = orbital.mean_to_true_anomaly(
+        mean + math.degrees(mean_motion * seconds), elements[1]
+    ) % 360.0
+    later = orbital.propagate_elements(mu, elements, seconds)
+    assert later.true_anomaly == pytest.approx(expected, abs=1e-10)
+
+
 def test_sample_orbit_closes_and_stays_between_the_apsides():
     points = orbital.sample_orbit(orbital.EARTH_MU, (2.0e7, 0.5, 30.0, 0.0, 0.0, 77.0), 91)
     assert len(points) == 91

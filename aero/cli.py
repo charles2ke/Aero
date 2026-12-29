@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -43,6 +44,8 @@ def _atmosphere(args: argparse.Namespace) -> Dict[str, Any]:
 
 
 def _orbit(args: argparse.Namespace) -> Dict[str, Any]:
+    if not math.isfinite(args.altitude) or args.altitude < 0:
+        raise ValueError("altitude must be finite and non-negative")
     radius = orbital.EARTH_RADIUS + args.altitude
     return {
         "altitude_m": args.altitude,
@@ -53,6 +56,11 @@ def _orbit(args: argparse.Namespace) -> Dict[str, Any]:
 
 
 def _hohmann(args: argparse.Namespace) -> Dict[str, Any]:
+    if any(
+        not math.isfinite(altitude) or altitude < 0
+        for altitude in (args.initial, args.final)
+    ):
+        raise ValueError("altitudes must be finite and non-negative")
     radii = [orbital.EARTH_RADIUS + args.initial, orbital.EARTH_RADIUS + args.final]
     first, second = orbital.hohmann_delta_v(orbital.EARTH_MU, *radii)
     return {
@@ -146,7 +154,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _parser().parse_args(argv)
     try:
         result = args.run(args)
-    except (ValueError, ImportError, SatelliteAPIError) as exc:
+    except (ValueError, OverflowError, ImportError, SatelliteAPIError) as exc:
         print(f"aero: {exc}", file=sys.stderr)
         return 1
     if args.json:

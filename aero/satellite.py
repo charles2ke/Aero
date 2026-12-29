@@ -30,6 +30,8 @@ publishes its data under the CC BY-SA 4.0 licence.
 
 from __future__ import annotations
 
+import threading
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Union
 
@@ -129,6 +131,13 @@ class SatelliteClient:
         self.session = session
         self.timeout = timeout
         self.policy = policy if policy is not None else RequestPolicy()
+        self._request_state = threading.local()
+
+    def _reset_request_cache_time(self) -> None:
+        self._request_state.cache_time = None
+
+    def _request_cache_time(self) -> Optional[float]:
+        return getattr(self._request_state, "cache_time", None)
 
     # -- internal helpers -------------------------------------------------
 
@@ -137,10 +146,15 @@ class SatelliteClient:
     ) -> Any:
         try:
             if cache_ttl is not None:
-                return self.policy.get(
+                response = self.policy.get(
                     self.session, url, params=params, timeout=self.timeout, cache_ttl=cache_ttl
                 )
-            return self.policy.get(self.session, url, params=params, timeout=self.timeout)
+            else:
+                response = self.policy.get(self.session, url, params=params, timeout=self.timeout)
+            self._request_state.cache_time = getattr(
+                response, "_aero_cache_time", time.monotonic()
+            )
+            return response
         except requests.RequestException as exc:
             raise SatelliteAPIError(f"Request to {url} failed: {exc}") from exc
 
@@ -151,10 +165,13 @@ class SatelliteClient:
                 f"{response.status_code}: {response.text}"
             )
 
-    def _json(self, url: str, response: Any) -> Any:
+    def _json(self, url: str, response: Any, params: Optional[dict] = None) -> Any:
         try:
             return response.json()
         except ValueError as exc:
+            invalidate = getattr(self.policy, "invalidate", None)
+            if callable(invalidate):
+                invalidate(url, params=params)
             raise SatelliteAPIError(
                 f"Satellite data service at {url} returned invalid JSON: "
                 f"{response.text[:200]}"
@@ -165,7 +182,7 @@ class SatelliteClient:
     ) -> Any:
         response = self._request(url, params, cache_ttl=cache_ttl)
         self._check(url, response)
-        return self._json(url, response)
+        return self._json(url, response, params=params)
 
     def _get_celestrak(
         self, url: str, params: dict, fmt: str, cache_ttl: Optional[float] = None
@@ -175,7 +192,7 @@ class SatelliteClient:
             return [] if fmt in _JSON_FORMATS else ""
         self._check(url, response)
         if fmt in _JSON_FORMATS:
-            return self._json(url, response)
+            return self._json(url, response, params=params)
         return response.text
 
     # -- CelesTrak -----------------------------------------------------------
