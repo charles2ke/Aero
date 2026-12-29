@@ -248,6 +248,19 @@ def _sensitive_response_metadata(
     return False
 
 
+def _decode_json(
+    policy: Any, response: Any, url: str, params: Optional[Mapping[str, Any]] = None
+) -> Any:
+    """Decode a JSON response, forgetting a cached one that cannot be decoded."""
+    try:
+        return response.json()
+    except ValueError:
+        invalidate = getattr(policy, "invalidate", None)
+        if callable(invalidate):
+            invalidate(url, params=params)
+        raise
+
+
 def _session_auth_present_for_url(session: requests.Session, url: str) -> bool:
     """Check URL-specific environment credentials used by Requests."""
     if (

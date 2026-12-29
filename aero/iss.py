@@ -30,7 +30,7 @@ from typing import Any, Iterable, Optional, Union
 
 import requests
 
-from .policy import RequestPolicy
+from .policy import RequestPolicy, _decode_json
 
 #: NORAD catalogue number of the International Space Station (ZARYA).
 ISS_NORAD_ID = 25544
@@ -90,7 +90,7 @@ class ISSClient:
                 f"ISS data service request to {url} failed with status "
                 f"{response.status_code}: {response.text}"
             )
-        return response.json()
+        return _decode_json(self.policy, response, url, params)
 
     def _get_text(self, url: str, params: Optional[dict] = None) -> str:
         try:

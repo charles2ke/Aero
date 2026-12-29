@@ -30,7 +30,7 @@ from typing import Any, Optional
 
 import requests
 
-from .policy import RequestPolicy
+from .policy import RequestPolicy, _decode_json
 
 #: Deprecated: CKAN-style URL formerly used for https://data.esa.int/.
 ESA_OPEN_DATA_BASE_URL = "https://data.esa.int/api/3/action"
@@ -96,7 +96,7 @@ class ESAClient:
         return response
 
     def _get(self, url: str, params: Optional[dict] = None) -> Any:
-        return self._send(url, params).json()
+        return _decode_json(self.policy, self._send(url, params), url, params)
 
     def _get_text(self, url: str, params: Optional[dict] = None) -> str:
         return self._send(url, params).text

@@ -923,3 +923,33 @@ def test_satellite_tools_cache_ttl_reaches_the_client():
 def test_invalid_options(options):
     with pytest.raises(ValueError):
         RequestPolicy(**options)
+
+
+@pytest.mark.parametrize(
+    "client_class, method",
+    [(ISSClient, "_get"), (ESAClient, "_get"), (ISROClient, "_get"), (NASAClient, "_request")],
+)
+def test_clients_do_not_reuse_a_response_that_fails_to_decode(client_class, method, tmp_path):
+    url = "https://example.test/data"
+    request = requests.Request("GET", url).prepare()
+    responses = []
+    for body in (b"<html>maintenance</html>", b'{"ok": true}'):
+        response = requests.Response()
+        response.status_code = 200
+        response._content = body
+        response.encoding = "utf-8"
+        response.request = request
+        response.url = request.url
+        responses.append(response)
+    session = requests.Session()
+    session.trust_env = False
+    session.get = MagicMock(side_effect=responses)
+    client = client_class(session=session, policy=RequestPolicy(cache_dir=tmp_path))
+    fetch = getattr(client, method)
+
+    with pytest.raises(ValueError):
+        fetch(url)
+
+    assert fetch(url) == {"ok": True}
+    assert fetch(url) == {"ok": True}
+    assert session.get.call_count == 2

@@ -44,7 +44,7 @@ from typing import Any, Optional, Union
 
 import requests
 
-from .policy import RequestPolicy
+from .policy import RequestPolicy, _decode_json
 
 #: Base URL for the api.nasa.gov Open APIs portal.
 NASA_API_BASE_URL = "https://api.nasa.gov"
@@ -155,7 +155,7 @@ class NASAClient:
                 f"NASA API request to {url} failed with status "
                 f"{response.status_code}: {response.text}"
             )
-        return response.json()
+        return _decode_json(self.policy, response, url, params)
 
     def _get(self, url: str, params: Optional[dict] = None) -> Any:
         """GET an ``api.nasa.gov`` endpoint, adding the API key."""

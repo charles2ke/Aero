@@ -30,7 +30,7 @@ from typing import Any, Optional
 import requests
 
 from . import __version__
-from .policy import RequestPolicy
+from .policy import RequestPolicy, _decode_json
 
 #: Base URL for the community ISRO API (spacecraft, launchers, centres).
 ISRO_API_BASE_URL = "https://isro.vercel.app/api"
@@ -98,7 +98,7 @@ class ISROClient:
                 f"ISRO data service request to {url} failed with status "
                 f"{response.status_code}: {response.text}"
             )
-        return response.json()
+        return _decode_json(self.policy, response, url, params)
 
     def _get_text(self, url: str, params: Optional[dict] = None) -> str:
         try:
