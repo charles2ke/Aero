@@ -181,6 +181,150 @@ def test_hohmann_calculator_reports_negative_altitude(page):
     page.dispatch_event("#hoh-to", "input")
 
 
+def fill_form(page, form, values):
+    """Fill a calculator's inputs by id and return its results as text."""
+    for name, value in values.items():
+        page.fill(f"#{name}", str(value))
+    return page.inner_text(f"#{form}-output").replace("\n", " ")
+
+
+def vector(values, scale, digits):
+    return ", ".join(f"{value / scale:.{digits}f}" for value in values)
+
+
+@pytest.mark.parametrize(
+    "perigee, apogee, true_anomaly, minutes",
+    [(400, 35786, 0, 60), (300, 300, 10, 1000), (200, 400_000, 350, -9000)],
+)
+def test_propagation_calculator_matches_library(page, perigee, apogee, true_anomaly, minutes):
+    from aero import orbital
+
+    text = fill_form(page, "elements", {
+        "el-perigee": perigee, "el-apogee": apogee, "el-inc": 63.4, "el-raan": 40,
+        "el-argp": 270, "el-nu": true_anomaly, "el-minutes": minutes,
+    })
+    low, high = (orbital.EARTH_RADIUS + value * 1000 for value in (perigee, apogee))
+    start = ((low + high) / 2, (high - low) / (high + low), 63.4, 40, 270, true_anomaly)
+    elements = orbital.propagate_elements(orbital.EARTH_MU, start, minutes * 60)
+    position, velocity = orbital.state_from_elements(orbital.EARTH_MU, elements)
+    assert f"{vector(position, 1000, 1)} km" in text
+    assert f"{vector(velocity, 1000, 4)} km/s" in text
+    assert f"{elements.true_anomaly:.3f}°" in text
+
+
+@pytest.mark.parametrize(
+    "position, velocity",
+    [
+        ((6524.834, 6862.875, 6448.296), (4.901327, 5.533756, -1.976341)),
+        ((7000, 0, 0), (0, 12, 1)),  # hyperbolic
+        ((0, -7000, 0), (8, 0, 0)),  # equatorial
+    ],
+)
+def test_state_calculator_matches_library(page, position, velocity):
+    from aero import orbital
+
+    names = ("st-x", "st-y", "st-z", "st-vx", "st-vy", "st-vz")
+    text = fill_form(page, "state", dict(zip(names, position + velocity)))
+    elements = orbital.elements_from_state(
+        orbital.EARTH_MU, [v * 1000 for v in position], [v * 1000 for v in velocity]
+    )
+    assert f"{elements.semi_major_axis / 1000:.1f} km" in text
+    assert f"{elements.eccentricity:.5f}" in text
+    for angle in elements[2:]:
+        assert f"{angle:.3f}°" in text
+
+
+@pytest.mark.parametrize("angle, hours", [(120, 3), (250, 9), (30, 0.5), (90, 40)])
+def test_lambert_calculator_matches_library(page, angle, hours):
+    import math
+
+    from aero import orbital
+
+    text = fill_form(page, "lambert", {
+        "lam-from": 400, "lam-to": 35786, "lam-angle": angle, "lam-hours": hours,
+    })
+    d1, d2 = orbital.EARTH_RADIUS + 400_000, orbital.EARTH_RADIUS + 35_786_000
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    v1, v2 = orbital.lambert(
+        orbital.EARTH_MU, (d1, 0, 0), (d2 * c, d2 * s, 0), hours * 3600
+    )
+    c1, c2 = (orbital.circular_orbital_velocity(orbital.EARTH_MU, d) for d in (d1, d2))
+    burn1 = math.dist(v1, (0, c1, 0))
+    burn2 = math.dist(v2, (-s * c2, c * c2, 0))
+    for value in (burn1 + burn2, burn1, burn2, math.hypot(*v1), math.hypot(*v2)):
+        assert f"{value:.1f} m/s" in text
+
+
+def test_lambert_calculator_reports_positions_in_line(page):
+    assert "orbital plane" in fill_form(page, "lambert", {"lam-angle": 180})
+    fill_form(page, "lambert", {"lam-angle": 120})
+
+
+def test_maneuvers_calculator_matches_library(page):
+    from aero import orbital
+
+    text = fill_form(page, "maneuvers", {
+        "man-from": 400, "man-via": 1_000_000, "man-to": 200_000, "man-angle": 10,
+    })
+    mu = orbital.EARTH_MU
+    radii = [orbital.EARTH_RADIUS + value * 1000 for value in (400, 1_000_000, 200_000)]
+    burns = orbital.bielliptic_delta_v(mu, *radii)
+    speed = orbital.circular_orbital_velocity(mu, radii[2])
+    assert f"{sum(burns):.1f} m/s" in text
+    assert f"{vector(burns, 1, 1)} m/s" in text
+    assert f"{orbital.bielliptic_transfer_time(mu, *radii) / 3600:.2f} h" in text
+    assert f"{sum(orbital.hohmann_delta_v(mu, radii[0], radii[2])):.1f} m/s" in text
+    assert f"{orbital.plane_change_delta_v(speed, speed, 10):.1f} m/s" in text
+
+
+@pytest.mark.parametrize("time", ["2004-04-06T07:51:28.386", "2026-12-29 06:05Z"])
+def test_frames_calculator_matches_library(page, time):
+    from datetime import datetime
+
+    from aero import frames
+
+    position = (5094.180, 6127.645, 6380.345)
+    text = fill_form(page, "frames", {
+        **dict(zip(("fr-x", "fr-y", "fr-z"), position)), "fr-time": time,
+    })
+    fixed, _ = frames.convert_state(
+        [v * 1000 for v in position], (0, 0, 0), "TEME", "ITRS", datetime.fromisoformat(time)
+    )
+    latitude, longitude, altitude = frames.geodetic_from_itrs(fixed)
+    assert f"{vector(fixed, 1000, 3)} km" in text
+    assert f"{latitude:.4f}°" in text
+    assert f"{longitude:.4f}°" in text
+    assert f"{altitude / 1000:.3f} km" in text
+
+
+def test_frames_calculator_reports_an_invalid_time(page):
+    assert "UTC time" in fill_form(page, "frames", {"fr-time": "2026-13-40T00:00"})
+    assert page.get_attribute("#fr-time", "aria-invalid") == "true"
+    fill_form(page, "frames", {"fr-time": "2004-04-06T07:51:28.386"})
+
+
+def test_performance_calculators_match_library(page):
+    from aero import atmosphere, performance
+
+    text = fill_form(page, "performance", {
+        "perf-mass": 70000, "perf-fuel": 12000, "perf-alt": 10000, "perf-v": 225,
+        "perf-ld": 16, "perf-tsfc": 17, "perf-area": 120, "perf-clmax": 2.5, "perf-thrust": 220,
+    })
+    cruise = (17e-6, 16, 70000, 58000)
+    rho, rho0 = atmosphere.density(10000), atmosphere.density(0)
+    assert f"{performance.jet_range(225, *cruise) / 1000:.0f} km" in text
+    assert f"{performance.jet_endurance(*cruise) / 3600:.2f} h" in text
+    assert f"{performance.stall_speed(70000, rho, 120, 2.5):.1f} m/s" in text
+    assert f"{performance.glide_range(10000, 16) / 1000:.1f} km" in text
+    assert f"{performance.takeoff_ground_roll(70000, 220e3, rho0, 120, 2.5):.0f} m" in text
+    assert f"{performance.landing_ground_roll(58000, rho0, 120, 2.5):.0f} m" in text
+
+    text = fill_form(page, "propeller", {
+        "prop-mass": 1000, "prop-fuel": 100, "prop-eff": 0.75, "prop-psfc": 80, "prop-ld": 11,
+    })
+    assert f"{performance.propeller_range(0.75, 80e-9, 11, 1000, 900) / 1000:.1f} km" in text
+
+
 def test_rocketry_calculator_matches_library(page):
     from aero import rocketry
 
@@ -300,6 +444,10 @@ def test_every_module_has_a_try_it_link(page):
         "#rocketry-form",
         "#navigation-form",
         "#radio-form",
+        "#performance-form",
+        "#frames-form",
+        "#units-example",
+        "#policy-example",
         "#nasa-explorer",
         "#esa-explorer",
         "#iss-explorer",
@@ -682,7 +830,7 @@ def test_module_cards_link_to_their_api_reference(page):
     hrefs = page.eval_on_selector_all(
         ".module-card .ref-link", "els => els.map(el => el.getAttribute('href'))"
     )
-    assert len(hrefs) == page.locator(".module-card").count() == 12
+    assert len(hrefs) == page.locator(".module-card").count() == 16
     for href in hrefs:
         assert page.locator(f"{href}.api-module").count() == 1
 
@@ -693,6 +841,7 @@ def test_modules_with_functions_and_methods_label_each_kind(page):
     for query, kind, path in (
         ("predict_passes", "Method", "aero.mcp_server.SatelliteTools \u2014"),
         ("create_server", "Function", "aero.mcp_server \u2014"),
+        ("OrbitalElements", "Class", "aero.orbital \u2014"),
     ):
         page.fill("#search-input", query)
         first = page.locator("#search-results [role=option]").first
