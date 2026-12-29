@@ -4,7 +4,7 @@ import importlib.util
 import json
 import subprocess
 import sys
-from unittest.mock import MagicMock
+from unittest.mock import DEFAULT, MagicMock
 
 import pytest
 import requests
@@ -31,7 +31,14 @@ def celestrak(monkeypatch, tmp_path):
     response = requests.Response()
     response.status_code = 200
     response._content = json.dumps([ISS]).encode()
-    get = MagicMock(return_value=response)
+
+    def describe_request(url, params=None, **kwargs):
+        # The request policy only caches responses that say what was asked.
+        response.request = requests.Request("GET", url, params=params).prepare()
+        response.url = response.request.url
+        return DEFAULT
+
+    get = MagicMock(return_value=response, side_effect=describe_request)
     monkeypatch.setattr(requests.Session, "get", get)
     return get
 

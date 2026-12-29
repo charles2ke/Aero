@@ -357,9 +357,18 @@ def test_elements_are_fetched_again_after_the_cache_expires():
     ],
 )
 def test_tools_ttl_controls_both_element_sources(responses, expected_calls, expected_source):
-    results = responses * 2
+    results = iter(responses * 2)
+
+    def get(url, params=None, **kwargs):
+        # The request policy only caches responses that say what was asked.
+        response = next(results)
+        response.request = requests.Request("GET", url, params=params).prepare()
+        response.url = response.request.url
+        return response
+
     session = requests.Session()
-    session.get = MagicMock(side_effect=results)
+    session.trust_env = False
+    session.get = MagicMock(side_effect=get)
     client = SatelliteClient(session=session)
     tools = mcp_server.SatelliteTools(client, cache_ttl=0.0)
 

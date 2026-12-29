@@ -228,10 +228,11 @@ def _increasing_root(
     """Solve ``f(x) = 0`` for an increasing ``f`` with ``f(low) <= 0 <= f(high)``.
 
     ``function`` returns ``f`` and its derivative. Newton steps that would
-    leave the bracket are replaced by bisection, so this always converges.
+    leave the bracket are replaced by bisection. A steep ``f`` can still make
+    Newton creep, so running out of iterations raises :class:`ValueError`.
     """
     x = (low + high) / 2.0
-    for _ in range(200):
+    for _ in range(2500):
         value, slope = function(x)
         if value == 0:
             return x
@@ -242,8 +243,8 @@ def _increasing_root(
         step = x - value / slope if slope > 0 and math.isfinite(value) else math.inf
         previous, x = x, step if low < step < high else (low + high) / 2.0
         if abs(x - previous) <= 1e-15 * abs(x) or not low < x < high:
-            break
-    return x
+            return x
+    raise ValueError("the orbit equation did not converge")
 
 
 # -- orbital elements ---------------------------------------------------------

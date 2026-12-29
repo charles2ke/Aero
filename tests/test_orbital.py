@@ -354,6 +354,23 @@ def test_lambert_reaches_the_target(seconds, prograde):
     assert (r1[0] * v1[1] - r1[1] * v1[0] > 0) == prograde
 
 
+def test_propagation_converges_on_a_steep_near_radial_transfer():
+    r1, r2 = (7.0e6, 0.0, 0.0), (-1.5e7, -2.5e7, 0.0)
+    v1, _ = orbital.lambert(orbital.EARTH_MU, r1, r2, 3.0)
+    arrival, _ = orbital.propagate(orbital.EARTH_MU, r1, v1, 3.0)
+    # Cancellation limits the precision of this extreme orbit.
+    assert math.dist(arrival, r2) < 1e-2 * math.hypot(*r2)
+
+
+def test_tiny_anomaly_of_a_nearly_parabolic_hyperbola_converges():
+    assert 0.0 <= orbital.mean_to_true_anomaly(8.9e-250, 1.0000000002567249) < 1e-9
+
+
+def test_root_finder_raises_instead_of_returning_an_unconverged_value():
+    with pytest.raises(ValueError, match="did not converge"):
+        orbital._increasing_root(lambda x: (1.0, 1.0e9), 0.0, 1.0e3)
+
+
 def test_lambert_rejects_undefined_problems():
     r = (7.0e6, 0.0, 0.0)
     for target in ((-8.0e6, 0.0, 0.0), (8.0e6, 0.0, 0.0), (0.0, 0.0, 0.0)):
