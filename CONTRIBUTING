@@ -8,7 +8,8 @@ Run `ruff check --select E9,F63,F7,F82 aero tests scripts`,
 Regenerate the website API reference with `python scripts/build_api_reference.py`
 when public APIs or docstrings change, and include tests for behavioral changes.
 
-Before a release, update both version declarations and the README change
-history, review dependency and security alerts, run CI, and tag the reviewed
-commit. Never commit credentials. Report vulnerabilities as described in
-SECURITY.md instead of opening a public issue.
+Before a release, update both version declarations and CHANGELOG.md, review
+dependency and security alerts, run CI, and publish a GitHub release tagged
+`v` plus the version, as described under Releasing in README.md. Never commit
+credentials. Report vulnerabilities as described in SECURITY.md instead of
+opening a public issue.
