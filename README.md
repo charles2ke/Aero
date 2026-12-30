@@ -1,5 +1,7 @@
 # aero
 
+[![Sponsor](https://img.shields.io/badge/Sponsor-charles2ke-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/charles2ke)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![Website](https://img.shields.io/badge/website-charles2ke.github.io%2Faero-5cc8ff.svg)](https://charles2ke.github.io/aero/)
