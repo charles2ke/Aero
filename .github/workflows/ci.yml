@@ -27,7 +27,7 @@ jobs:
       - name: Lint
         run: ruff check --select E9,F63,F7,F82 aero tests scripts
       - name: Audit dependencies
-        run: pip-audit -r requirements-ci.txt
+        run: pip-audit --disable-pip --no-deps -r requirements-ci.txt
       - name: Build distribution
         run: python -m build --no-isolation
       - name: Test with coverage
