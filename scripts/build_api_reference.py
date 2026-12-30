@@ -31,15 +31,19 @@ INDENT = "      "
 MODULES = [
     ("atmosphere", "1976 U.S. Standard Atmosphere to 86 km, identical to the ISA below 32 km, with Sutherland viscosity.", "cloud"),
     ("aerodynamics", "Dynamic pressure, lift, drag, Mach and Reynolds numbers.", "wing"),
-    ("orbital", "Two-body orbital velocity, period, escape velocity and Hohmann transfers.", "orbit"),
+    ("performance", "Stall speed, glide, Breguet range and endurance, and takeoff and landing ground rolls.", "wing"),
+    ("orbital", "Two-body orbits: velocities and periods, orbital elements, propagation, Lambert's problem, transfers and plane changes.", "orbit"),
+    ("frames", "TEME, GCRS (ECI) and ITRS (ECEF) state vectors, and WGS 84 latitude, longitude and altitude.", "globe"),
     ("rocketry", "Rocket equation, propellant sizing, thrust and staging.", "rocket"),
     ("navigation", "Great-circle distance, bearings and waypoints.", "compass"),
-    ("tracking", "SGP4 satellite positions, look angles and pass predictions, Doppler correction and free-space path loss.", "radar"),
+    ("tracking", "SGP4 satellite positions, look angles, ground tracks and pass predictions, Doppler correction and free-space path loss.", "radar"),
     ("nasa", "NASA Open APIs, APOD, DONKI space weather, EONET, the Image Library, TechPort and the Exoplanet Archive.", "planet"),
     ("esa", "Copernicus Sentinel products, the Gaia Archive and NEOCC near-Earth object data.", "satellite"),
     ("iss", "ISS state vectors, TLEs, CelesTrak elements and Open Notify crew data.", "station"),
     ("isro", "ISRO catalogues, Launch Library 2 launches and NavIC elements.", "globe"),
     ("satellite", "Orbital elements and the satellite catalogue from CelesTrak, radio transmitters and ground station observations from SatNOGS, for any satellite.", "signal"),
+    ("policy", "The response cache and bounded retries that every data client uses.", "clock"),
+    ("units", "Optional Astropy quantities in and out of the calculation functions.", "calculator"),
     ("mcp_server", "Model Context Protocol server with eight read-only satellite tools for AI assistants.", "chat"),
 ]
 
@@ -49,8 +53,30 @@ TAGS = {
     "atmosphere.kinematic_viscosity": ("new", "New"),
     "atmosphere.geopotential_altitude": ("new", "New"),
     "atmosphere.geometric_altitude": ("new", "New"),
-    "orbital.hohmann_delta_v": ("new", "New"),
-    "orbital.hohmann_transfer_time": ("new", "New"),
+    "orbital.bielliptic_delta_v": ("new", "New"),
+    "orbital.bielliptic_transfer_time": ("new", "New"),
+    "orbital.plane_change_delta_v": ("new", "New"),
+    "orbital.OrbitalElements": ("new", "New"),
+    "orbital.elements_from_state": ("new", "New"),
+    "orbital.state_from_elements": ("new", "New"),
+    "orbital.mean_to_true_anomaly": ("new", "New"),
+    "orbital.true_to_mean_anomaly": ("new", "New"),
+    "orbital.propagate_elements": ("new", "New"),
+    "orbital.propagate": ("new", "New"),
+    "orbital.sample_orbit": ("new", "New"),
+    "orbital.lambert": ("new", "New"),
+    "frames.convert_state": ("new", "New"),
+    "frames.geodetic_from_itrs": ("new", "New"),
+    "frames.itrs_from_geodetic": ("new", "New"),
+    "tracking.ground_track": ("new", "New"),
+    "performance.stall_speed": ("new", "New"),
+    "performance.glide_range": ("new", "New"),
+    "performance.jet_range": ("new", "New"),
+    "performance.jet_endurance": ("new", "New"),
+    "performance.propeller_range": ("new", "New"),
+    "performance.takeoff_ground_roll": ("new", "New"),
+    "performance.landing_ground_roll": ("new", "New"),
+    "units.with_units": ("new", "New"),
     "nasa.apod": ("updated", "Updated"),
     "nasa.donki_notifications": ("updated", "Updated"),
     "nasa.mars_rover_photos": ("deprecated", "Deprecated"),
@@ -102,7 +128,8 @@ def public_entries(module):
 
     Calculation modules expose functions; data modules expose one client
     class whose public methods are listed, along with any public functions.
-    ``kind`` is ``"method"`` or ``"function"``. Exceptions are skipped.
+    Named tuples are listed as ``"class"``; the other values of ``kind`` are
+    ``"method"`` and ``"function"``. Exceptions are skipped.
     """
     entries = []
     client = None
@@ -111,6 +138,8 @@ def public_entries(module):
             continue
         if inspect.isfunction(obj):
             entries.append((name, _signature(obj), _summary(obj), "function"))
+        elif inspect.isclass(obj) and issubclass(obj, tuple):
+            entries.append((name, _signature(obj), _summary(obj), "class"))
         elif inspect.isclass(obj) and not issubclass(obj, Exception):
             client = obj
             for method_name, method in vars(obj).items():
@@ -123,10 +152,10 @@ def public_entries(module):
 def count_text(entries):
     """Return the entry count shown on the page, such as ``"8 methods, 2 functions"``."""
     parts = []
-    for kind in ("method", "function"):
+    for kind in ("method", "function", "class"):
         total = sum(1 for entry in entries if entry[3] == kind)
         if total:
-            parts.append(f"{total} {kind}{'' if total == 1 else 's'}")
+            parts.append(f"{total} {kind}{'' if total == 1 else 'es' if kind == 'class' else 's'}")
     return ", ".join(parts)
 
 

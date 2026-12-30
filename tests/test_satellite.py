@@ -3,7 +3,9 @@
 All HTTP calls are mocked so the tests run offline and deterministically.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -169,6 +171,93 @@ def test_invalid_json_raises():
 
     with pytest.raises(satellite.SatelliteAPIError, match="invalid JSON"):
         client.transmitters(norad_id=25544)
+
+
+def test_invalid_json_response_is_not_reused_from_cache():
+    first = _mock_response(text="<html>maintenance</html>")
+    first.json.side_effect = ValueError("Expecting value")
+    second = _mock_response(text="<html>maintenance</html>")
+    second.json.side_effect = ValueError("Expecting value")
+    session = MagicMock()
+    session.get.side_effect = [first, second]
+    client = satellite.SatelliteClient(session=session)
+
+    for _ in range(2):
+        with pytest.raises(satellite.SatelliteAPIError, match="invalid JSON"):
+            client.transmitters(norad_id=25544)
+
+    assert session.get.call_count == 2
+
+
+def test_invalid_celestrak_json_recovers_and_is_removed_from_disk_cache(tmp_path):
+    invalid = requests.Response()
+    invalid.status_code = 200
+    invalid._content = b"<html>maintenance</html>"
+    invalid.encoding = "utf-8"
+    valid = requests.Response()
+    valid.status_code = 200
+    valid._content = b'[{"name":"ISS"}]'
+    valid.encoding = "utf-8"
+    request = requests.Request(
+        "GET",
+        satellite.CELESTRAK_GP_URL,
+        params={"CATNR": 25544, "FORMAT": "json"},
+    ).prepare()
+    for response in (invalid, valid):
+        response.request = request
+        response.url = request.url
+    session = requests.Session()
+    session.trust_env = False
+    session.get = MagicMock(side_effect=[invalid, valid])
+    client = satellite.SatelliteClient(
+        session=session, policy=satellite.RequestPolicy(cache_dir=tmp_path)
+    )
+
+    with pytest.raises(satellite.SatelliteAPIError, match="invalid JSON"):
+        client.elements(norad_id=25544)
+    assert client.elements(norad_id=25544) == [{"name": "ISS"}]
+
+    next_session = requests.Session()
+    next_session.trust_env = False
+    next_session.get = MagicMock()
+    next_client = satellite.SatelliteClient(
+        session=next_session, policy=satellite.RequestPolicy(cache_dir=tmp_path)
+    )
+    assert next_client.elements(norad_id=25544) == [{"name": "ISS"}]
+    assert session.get.call_count == 2
+    next_session.get.assert_not_called()
+
+
+def test_invalid_json_with_custom_policy_still_raises_satellite_error():
+    response = _mock_response(text="<html>maintenance</html>")
+    response.json.side_effect = ValueError("Expecting value")
+    policy = SimpleNamespace(get=MagicMock(return_value=response))
+    client = satellite.SatelliteClient(session=MagicMock(), policy=policy)
+
+    with pytest.raises(satellite.SatelliteAPIError, match="invalid JSON"):
+        client.transmitters(norad_id=25544)
+
+
+def test_request_cache_times_are_thread_local():
+    policy = MagicMock()
+
+    def get(_session, url, **_kwargs):
+        response = _mock_response([])
+        response._aero_cache_time = int(url.rsplit("/", 1)[-1])
+        return response
+
+    policy.get.side_effect = get
+    client = satellite.SatelliteClient(session=MagicMock(), policy=policy)
+
+    def request(age):
+        client._reset_request_cache_time()
+        client._request(f"https://example.org/{age}", params={})
+        return client._request_cache_time()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(request, (17, 29)))
+
+    assert results == [17, 29]
 
 
 def test_request_exception_raises_satellite_error():

@@ -24,9 +24,7 @@ search such as <https://charles2ke.github.io/aero/?q=delta_v>.
 More views of the site are under [Screenshots](#screenshots).
 
 The calculation helpers are pure Python with type hints and use SI units,
-except that `aero.navigation` and `aero.tracking` take latitudes,
-longitudes and other angles in degrees (and `central_angle` returns
-radians). The data-service clients
+with angles in degrees (only `navigation.central_angle` returns radians). The data-service clients
 perform HTTP requests and return the provider's payload as-is, so their
 values are in whatever units the service publishes. Everything is covered
 by tests.
@@ -39,6 +37,9 @@ by tests.
 - [Modules](#modules)
   - [Calculation modules](#calculation-modules)
   - [Data-service clients](#data-service-clients)
+- [Orbits and reference frames](#orbits-and-reference-frames)
+- [Command line](#command-line)
+- [Examples](#examples)
 - [Units and conventions](#units-and-conventions)
 - [Project layout](#project-layout)
 - [Connecting to NASA programs](#connecting-to-nasa-programs)
@@ -47,13 +48,41 @@ by tests.
 - [Connecting to ISRO programs](#connecting-to-isro-programs)
 - [Tracking any satellite](#tracking-any-satellite)
 - [Satellite MCP server](#satellite-mcp-server)
+- [Caching and retries](#caching-and-retries)
 - [Error handling](#error-handling)
 - [Website](#website)
   - [Screenshots](#screenshots)
 - [Running tests](#running-tests)
+- [Releasing](#releasing)
 - [License](#license)
 
 ## What's new
+
+Changes per version, with migration notes, are in
+[CHANGELOG.md](CHANGELOG.md).
+
+### 29 December 2026 (version 0.2.0)
+
+- **The package is now called `charles2ke-aero`.** You still write
+  `import aero`. Run `pip uninstall aero` before installing it over an
+  earlier version, because both install the same files.
+- **Orbits you define yourself.** `aero.orbital` converts between state
+  vectors and orbital elements, propagates two-body orbits, solves
+  Lambert's problem and prices bi-elliptic transfers and plane changes.
+- **Reference frames.** `aero.frames` converts state vectors between TEME
+  (SGP4's output), GCRS (ECI) and ITRS (ECEF).
+- **Paths to plot.** `orbital.sample_orbit()` returns points along an orbit
+  and `tracking.ground_track()` the points beneath a satellite.
+- **The data clients cache responses and retry failures.** Repeated calls
+  can now return a stored response; see
+  [Caching and retries](#caching-and-retries) for how long, and how to turn
+  it off.
+- **Aircraft performance.** `aero.performance` estimates stall speed, glide
+  range, Breguet range and endurance, and takeoff and landing ground rolls.
+- **Optional units.** `aero.units.with_units()` lets the calculation
+  functions take and return Astropy quantities.
+- **An `aero` command**, four runnable [examples](#examples), and seven new
+  website calculators.
 
 ### 16 December 2026
 
@@ -170,22 +199,29 @@ documentation and source repositories.
 
 Python 3.11 or newer is required. The only runtime dependency is
 [`requests`](https://pypi.org/project/requests/) 2.33 or newer, used by the
-data-service clients. Install straight from GitHub — the `aero` name on
-PyPI belongs to an unrelated project:
+data-service clients. Install straight from GitHub:
 
 ```bash
 pip install git+https://github.com/charles2ke/aero.git
 ```
 
-Satellite tracking and the MCP server need optional extras. The
+The package is named `charles2ke-aero`, because `aero` on PyPI is an
+unrelated project. It is not on PyPI yet. Once its first release is
+published there, `pip install charles2ke-aero` and
+`pip install "charles2ke-aero[mcp]"` will work too. Upgrading from 0.1.0?
+Run `pip uninstall aero` first.
+
+Satellite tracking, the MCP server and units need optional extras. The
 `satellite` extra adds the [`sgp4`](https://pypi.org/project/sgp4/)
 propagator for `aero.tracking`; the `mcp` extra adds `sgp4` and the
 [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) for
-the `aero-mcp` server:
+the `aero-mcp` server; the `units` extra adds
+[Astropy](https://www.astropy.org/) for `aero.units`:
 
 ```bash
-pip install "aero[satellite] @ git+https://github.com/charles2ke/aero.git"
-pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"
+pip install "charles2ke-aero[satellite] @ git+https://github.com/charles2ke/aero.git"
+pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"
+pip install "charles2ke-aero[units] @ git+https://github.com/charles2ke/aero.git"
 ```
 
 Or work from a clone:
@@ -242,10 +278,13 @@ route = navigation.shortest_path(40.6413, -73.7781, 51.4700, -0.4543, segments=8
 | --- | --- |
 | `aero.atmosphere` | 1976 U.S. Standard Atmosphere, identical to the ISA below 32 km: `temperature`, `pressure`, `density`, `speed_of_sound`, `dynamic_viscosity` and `kinematic_viscosity` up to 84,852 m geopotential altitude (86 km), plus `geopotential_altitude` and `geometric_altitude` conversions. |
 | `aero.aerodynamics` | `dynamic_pressure`, `lift`, `drag`, `lift_to_drag_ratio`, `mach_number`, `reynolds_number`. |
-| `aero.orbital` | `orbital_velocity` (vis-viva), `circular_orbital_velocity`, `orbital_period`, `escape_velocity`, Hohmann transfers (`hohmann_delta_v`, `hohmann_transfer_time`), plus `EARTH_MU` and `EARTH_RADIUS`. |
+| `aero.performance` | Aircraft performance estimates: `stall_speed`, `glide_range`, Breguet `jet_range`, `jet_endurance` and `propeller_range`, `takeoff_ground_roll`, `landing_ground_roll`. |
+| `aero.orbital` | `orbital_velocity` (vis-viva), `circular_orbital_velocity`, `orbital_period`, `escape_velocity`, Hohmann and bi-elliptic transfers (`hohmann_delta_v`, `hohmann_transfer_time`, `bielliptic_delta_v`, `bielliptic_transfer_time`), `plane_change_delta_v`, orbital elements (`OrbitalElements`, `elements_from_state`, `state_from_elements`, `mean_to_true_anomaly`, `true_to_mean_anomaly`), two-body propagation (`propagate`, `propagate_elements`, `sample_orbit`) and `lambert`, plus `EARTH_MU` and `EARTH_RADIUS`. |
+| `aero.frames` | `convert_state` between TEME, GCRS (ECI) and ITRS (ECEF), and `geodetic_from_itrs` and `itrs_from_geodetic` for WGS 84 latitude, longitude and altitude. |
 | `aero.rocketry` | Tsiolkovsky rocket equation (`delta_v`), `mass_ratio`, `propellant_mass`, `specific_impulse`/`exhaust_velocity`, `thrust`, `mass_flow_rate`, `burn_time`, `thrust_to_weight_ratio`, and multi-stage budgets (`stage_delta_v`, `total_delta_v`). |
 | `aero.navigation` | Great-circle navigation over a spherical Earth: `central_angle`, `great_circle_distance`, `initial_bearing`, `final_bearing`, `destination_point`, `intermediate_point`, `shortest_path`. |
-| `aero.tracking` | Satellite tracking with SGP4 (`satellite` extra): `satrec` builds a model from CelesTrak OMM or TLE elements, then `state_vector`, `subpoint`, `look_angles` and `passes`. The radio link helpers `doppler_shift`, `downlink_frequency`, `uplink_frequency` and `free_space_path_loss` need no extra. |
+| `aero.tracking` | Satellite tracking with SGP4 (`satellite` extra): `satrec` builds a model from CelesTrak OMM or TLE elements, then `state_vector`, `subpoint`, `ground_track`, `look_angles` and `passes`. The radio link helpers `doppler_shift`, `downlink_frequency`, `uplink_frequency` and `free_space_path_loss` need no extra. |
+| `aero.units` | `with_units` wraps a calculation function so that it takes and returns Astropy quantities (`units` extra). |
 
 ### Data-service clients
 
@@ -259,6 +298,8 @@ route = navigation.shortest_path(40.6413, -73.7781, 51.4700, -0.4543, segments=8
 
 Only the `api.nasa.gov` endpoints use an API key (TechPort optionally
 takes a token); every other service is read-only and needs no account.
+`aero.policy.RequestPolicy` controls how all of them cache and retry; see
+[Caching and retries](#caching-and-retries).
 
 ### MCP server
 
@@ -276,6 +317,21 @@ takes a token); every other service is read-only and needs no account.
 - Latitudes and longitudes are in **degrees** (latitude in `[-90, 90]`,
   longitude in `[-180, 360]`); bearings are degrees clockwise from true
   north in `[0, 360)`.
+- Orbital elements are the semi-major axis in meters, then eccentricity,
+  then the inclination, right ascension of the ascending node, argument of
+  periapsis and true anomaly in **degrees**.
+- State vectors are a position in meters and a velocity in m/s.
+  `aero.orbital` works in any inertial frame centered on the body.
+  `tracking.state_vector()` returns **TEME**, the frame SGP4 uses. Convert
+  with `frames.convert_state()`: `"GCRS"` is the inertial (ECI) frame
+  aligned with the J2000 axes, and `"ITRS"` is the Earth-fixed (ECEF)
+  frame, where velocities are relative to the turning Earth.
+- `aero.performance` takes fuel use in SI units too: kg/(N·s) for jets and
+  kg/(W·s) for propellers.
+- To mix units safely, wrap a function with `units.with_units()`. It
+  converts quantities such as `6778 * u.km` and rejects ones of the wrong
+  kind. It covers every calculation function except `tracking.satrec` and
+  `tracking.passes`.
 - `aero.tracking` works in meters, m/s, hertz and degrees, with observer
   positions as WGS 84 geodetic coordinates. Times are `datetime` objects;
   naive ones are taken as UTC. The MCP tools instead return kilometers,
@@ -287,12 +343,86 @@ takes a token); every other service is read-only and needs no account.
 
 ```
 aero/       library modules (calculations, data-service clients, satellite
-            tracking and the MCP server)
+            tracking, the command line and the MCP server)
 docs/       screenshots of the website shown in this README
+examples/   runnable scripts that combine the modules
 scripts/    maintenance scripts (the website's API reference generator)
 tests/      pytest suite, with HTTP calls stubbed out
 website/    static site: calculators, data explorer, API reference, search
 ```
+
+## Orbits and reference frames
+
+```python
+from datetime import datetime, timezone
+from aero import frames, orbital
+
+mu = orbital.EARTH_MU
+position, velocity = (7000e3, 0.0, 0.0), (0.0, 5.0e3, 5.7e3)  # m, m/s
+
+# State vector to orbital elements, and back
+elements = orbital.elements_from_state(mu, position, velocity)
+elements.eccentricity, elements.inclination
+position, velocity = orbital.state_from_elements(mu, elements)
+
+# Where it is an hour later, and 100 points around the orbit to plot
+later_position, later_velocity = orbital.propagate(mu, position, velocity, 3600.0)
+path = orbital.sample_orbit(mu, elements, 100)
+
+# Lambert's problem: from one point to another in 40 minutes
+departure, arrival = orbital.lambert(mu, position, (0.0, 12_000e3, 0.0), 2400.0)
+
+# Treat the state as SGP4 output (TEME) and find the point beneath it
+when = datetime(2026, 12, 29, 6, tzinfo=timezone.utc)
+fixed, _ = frames.convert_state(position, velocity, "TEME", "ITRS", when)
+latitude, longitude, altitude = frames.geodetic_from_itrs(fixed)
+```
+
+- **Propagation is two-body only.** It leaves out the Earth's oblateness,
+  drag, and the Sun and Moon, so a real low orbit drifts away from it
+  within hours. Use `aero.tracking` for catalogued satellites.
+- **`lambert` finds the transfer of less than one revolution.** Positions in
+  line with the central body raise `ValueError`, as they fix no plane.
+- **Frame accuracy depends on UT1 − UTC and polar motion.** Both default to
+  zero. UT1 − UTC is kept under 0.9 s, which is up to about 400 m at the
+  equator. Pass the values the IERS publishes as `ut1_utc=` and
+  `polar_motion=` for better results. With them, conversions of
+  60 positions at 7,000 km radius, on dates from 2000 to 2026, agreed with
+  Astropy within 7 cm.
+
+The tests check the element conversion, propagation, Lambert solver,
+maneuvers and frames against published cases, and that elements survive a
+round trip.
+
+## Command line
+
+Installing the package adds an `aero` command (`python -m aero` does the
+same):
+
+```bash
+aero atmosphere 5000                           # geopotential altitude, m
+aero orbit 400000                              # circular orbit, altitude in m
+aero hohmann 400000 35786000                   # between two altitudes, m
+aero position 25544                            # where the ISS is now
+aero passes 25544 --lat 53.35 --lon -6.26      # when it passes over Dublin
+```
+
+Add `--json` after any command for output a script can read. `position`
+and `passes` need the `satellite` extra. They keep CelesTrak's elements on
+disk for two hours, so running them repeatedly does not download the
+elements again.
+
+## Examples
+
+Run these from a clone, for example
+`python examples/leo_to_geo_budget.py`:
+
+| Script | What it shows |
+| --- | --- |
+| [`iss_passes_over_dublin.py`](examples/iss_passes_over_dublin.py) | The ISS passes over Dublin in the next day, with their height and distance (`satellite` extra, network). |
+| [`leo_to_geo_budget.py`](examples/leo_to_geo_budget.py) | Δv and propellant from low orbit to geostationary orbit: Hohmann, bi-elliptic and with a plane change. |
+| [`atmosphere_profile.py`](examples/atmosphere_profile.py) | The standard atmosphere to 84 km as CSV, ready to plot. |
+| [`navic_constellation.py`](examples/navic_constellation.py) | Where the NavIC satellites are, how their orbits are inclined and which ones Bengaluru can see (`satellite` extra, network). |
 
 ## Connecting to NASA programs
 
@@ -442,8 +572,8 @@ tracking.free_space_path_loss(rng, 437.8e6)  # dB
 
 CelesTrak updates its elements every two hours and asks you to download
 data only once per update. It answers clients that exceed its limits with
-HTTP errors and may block addresses that keep retrying, so fetch elements
-once and reuse them. Request the default JSON (OMM) format: objects
+HTTP errors and may block addresses that keep retrying, so the clients
+reuse each response for two hours and never retry CelesTrak. Request the default JSON (OMM) format: objects
 catalogued since July 2026 have six-digit catalogue numbers, which
 CelesTrak does not publish as TLEs. Predictions get less accurate as
 elements age, so use fresh elements to plan a pass. SatNOGS publishes its
@@ -465,7 +595,7 @@ use.
 ### Install and run
 
 ```bash
-pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"
+pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"
 aero-mcp                                          # stdio, for desktop MCP clients
 aero-mcp --transport streamable-http --port 8000  # http://127.0.0.1:8000/mcp
 ```
@@ -474,7 +604,7 @@ aero-mcp --transport streamable-http --port 8000  # http://127.0.0.1:8000/mcp
 changes the address the HTTP server listens on (default `127.0.0.1`). With
 [uv](https://docs.astral.sh/uv/), an MCP client can download and start the
 server without a separate install:
-`uvx --from "aero[mcp] @ git+https://github.com/charles2ke/aero.git" aero-mcp`.
+`uvx --from "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git" aero-mcp`.
 
 ### Connect an AI assistant
 
@@ -487,7 +617,7 @@ Desktop.
   "mcpServers": {
     "aero-satellites": {
       "command": "uvx",
-      "args": ["--from", "aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"]
+      "args": ["--from", "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"]
     }
   }
 }
@@ -503,7 +633,7 @@ workspace.
     "aero-satellites": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"],
+      "args": ["--from", "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git", "aero-mcp"],
       "tools": ["*"]
     }
   }
@@ -559,13 +689,51 @@ server = create_server(SatelliteTools(cache_ttl=600))  # reuse elements for 10 m
 server.run()                                           # serve over stdio
 ```
 
+## Caching and retries
+
+Every data client sends its requests through a `RequestPolicy`, which
+protects you from the services' limits by default:
+
+| Service | Responses reused for | Attempts per request, at most |
+| --- | --- | --- |
+| CelesTrak | 2 hours | 1 |
+| Launch Library 2 | 15 minutes | 1 |
+| Where the ISS at?, Open Notify | not cached | 3 |
+| Everything else | 5 minutes | 3 |
+
+A request is retried, after one and then two seconds, when the connection
+fails or times out or the service answers 502, 503 or 504. A 429 is retried
+only if its `Retry-After` header asks for 10 seconds or less. Errors are not
+cached, except CelesTrak's 404 for a query that matches nothing. Requests
+with a TechPort token are not cached.
+
+The cache is in memory and belongs to one client. Share a policy to share
+the cache, or give it a directory to keep responses between runs. Requests
+with an API key are never written to disk.
+
+```python
+from aero import isro, satellite
+from aero.policy import RequestPolicy
+
+policy = RequestPolicy(retries=1, cache_dir="aero-cache")
+satellites = satellite.SatelliteClient(policy=policy)
+launches = isro.ISROClient(policy=policy)
+
+policy.clear()                                            # forget every response
+fresh = RequestPolicy(cache_ttl=0, retries=0)             # one request per call
+custom = RequestPolicy(cache_ttl={"api.nasa.gov": 3600})  # change one service
+```
+
+A policy caches; it does not count requests. Different Launch Library 2
+queries can still exceed 15 an hour. `aero-mcp` uses the same policy.
+
 ## Error handling
 
 Each client raises its own `RuntimeError` subclass — `NASAAPIError`,
 `ESAAPIError`, `ISSAPIError`, `ISROAPIError`, `SatelliteAPIError` — when a
 request fails or the service returns a non-OK response. Every client also
 accepts an injectable `requests.Session` and a `timeout` (seconds), which
-is handy for retries, proxies, custom headers and testing.
+is handy for proxies, custom headers and testing.
 
 ```python
 import requests
@@ -597,9 +765,10 @@ site in [`website/`](website/) with no framework or third-party scripts:
 - **Latest from the agencies** — a dated timeline of the data-source
   changes above, with countdowns to dated events such as the APOD API
   retirement.
-- **Calculators** reproduce the `atmosphere`, `aerodynamics`, `orbital`,
-  `rocketry` and `navigation` formulas and the `tracking` radio link
-  formulas implemented in the library.
+- **Calculators** reproduce formulas from `atmosphere`, `aerodynamics`,
+  `performance`, `orbital`, `frames`, `rocketry` and `navigation`, and the
+  `tracking` radio link. The frames calculator converts TEME positions to
+  ITRS and WGS 84 only.
 - **Data explorer** — builds the exact request each `nasa`, `esa`, `iss`,
   `isro` and `satellite` client method sends, shows the equivalent Python
   snippet, and can send the request live from the browser. Services that
@@ -677,11 +846,11 @@ pytest
 ```
 
 The library tests stub out HTTP calls, so no network access or API key is
-needed to run them. The satellite tracking and MCP server tests are
+needed to run them. The satellite tracking, MCP server and units tests are
 skipped unless the extras are installed; from a clone, install them with:
 
 ```bash
-pip install -e ".[mcp]" pytest
+pip install -e ".[mcp,units]" pytest
 pytest
 ```
 
@@ -695,6 +864,29 @@ pip install playwright
 playwright install chromium
 pytest tests/test_website.py
 ```
+
+## Releasing
+
+[`publish.yml`](.github/workflows/publish.yml) builds, tests and uploads
+`charles2ke-aero` to PyPI when a GitHub release is published. It uses
+[trusted publishing](https://docs.pypi.org/trusted-publishers/), so there is
+no token to store. Set it up once:
+
+1. On PyPI, add a [pending publisher](https://pypi.org/manage/account/publishing/)
+   with project name `charles2ke-aero`, owner `charles2ke`, repository
+   `aero`, workflow `publish.yml` and environment `pypi`.
+2. On GitHub, create an environment named `pypi` under
+   **Settings → Environments**. Require a reviewer to approve each upload.
+
+Then, for each release:
+
+1. Update the version in `pyproject.toml` and `aero/__init__.py`, and add
+   the version to [CHANGELOG.md](CHANGELOG.md).
+2. Publish a GitHub release tagged `v` plus the version, such as `v0.2.0`.
+   The workflow stops if the tag and version differ.
+3. After the first release, replace the GitHub URLs in the install
+   instructions here, on the website and in the package's error messages
+   with `charles2ke-aero`.
 
 ## License
 

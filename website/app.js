@@ -161,6 +161,249 @@
     return orbitalPeriod(mu, (initialRadius + finalRadius) / 2) / 2;
   }
 
+  function biellipticDeltaV(mu, initialRadius, intermediateRadius, finalRadius) {
+    validateTransfer(initialRadius, finalRadius);
+    if (!(intermediateRadius >= Math.max(initialRadius, finalRadius))) {
+      throw new RangeError("intermediate_radius must be at least as large as the other radii");
+    }
+    var outward = (initialRadius + intermediateRadius) / 2;
+    var inward = (finalRadius + intermediateRadius) / 2;
+    return [
+      orbitalVelocity(mu, initialRadius, outward) - circularOrbitalVelocity(mu, initialRadius),
+      Math.abs(
+        orbitalVelocity(mu, intermediateRadius, inward) -
+          orbitalVelocity(mu, intermediateRadius, outward)
+      ),
+      orbitalVelocity(mu, finalRadius, inward) - circularOrbitalVelocity(mu, finalRadius)
+    ];
+  }
+
+  function biellipticTransferTime(mu, initialRadius, intermediateRadius, finalRadius) {
+    return (
+      (orbitalPeriod(mu, (initialRadius + intermediateRadius) / 2) +
+        orbitalPeriod(mu, (finalRadius + intermediateRadius) / 2)) / 2
+    );
+  }
+
+  function planeChangeDeltaV(initialSpeed, finalSpeed, angle) {
+    if (!(angle >= 0 && angle <= 180)) {
+      throw new RangeError("angle must be between 0 and 180 degrees");
+    }
+    var halfSine = Math.sin((angle * Math.PI) / 360);
+    return Math.hypot(finalSpeed - initialSpeed, 2 * Math.sqrt(initialSpeed * finalSpeed) * halfSine);
+  }
+
+  function dot(a, b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  }
+
+  function cross(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  }
+
+  function combine(p, a, q, b) {
+    return [p * a[0] + q * b[0], p * a[1] + q * b[1], p * a[2] + q * b[2]];
+  }
+
+  function norm(a) {
+    return Math.hypot(a[0], a[1], a[2]);
+  }
+
+  // Degrees from 0 to 360.
+  function angleOf(sine, cosine) {
+    var degrees = ((Math.atan2(sine, cosine) * 180) / Math.PI + 360) % 360;
+    return degrees;
+  }
+
+  var DEGENERATE = 1e-11;
+
+  function elementsFromState(mu, r, v) {
+    var distance = norm(r);
+    if (distance === 0) throw new RangeError("position must be non-zero");
+    var momentum = cross(r, v);
+    var h = norm(momentum);
+    if (h <= 1e-12 * distance * norm(v)) {
+      throw new RangeError("a purely radial trajectory has no orbital plane");
+    }
+    var energyRatio = 2 - (distance * dot(v, v)) / mu;
+    if (Math.abs(energyRatio) < 1e-10) {
+      throw new RangeError("parabolic orbits have no finite semi-major axis");
+    }
+    var pole = combine(1 / h, momentum, 0, momentum);
+    var sinInclination = Math.hypot(pole[0], pole[1]);
+    var node = sinInclination < DEGENERATE
+      ? [1, 0, 0]
+      : [-pole[1] / sinInclination, pole[0] / sinInclination, 0];
+    var towards = combine(1 / mu, cross(v, momentum), -1 / distance, r);
+    var eccentricity = norm(towards);
+    var periapsis = 0;
+    if (eccentricity < DEGENERATE) towards = node;
+    else periapsis = angleOf(dot(towards, cross(pole, node)), dot(towards, node));
+    return {
+      semiMajorAxis: distance / energyRatio,
+      eccentricity: eccentricity,
+      inclination: (Math.atan2(sinInclination, pole[2]) * 180) / Math.PI,
+      raan: angleOf(node[1], node[0]),
+      periapsis: periapsis,
+      trueAnomaly: angleOf(dot(cross(pole, towards), r), dot(towards, r))
+    };
+  }
+
+  function stateFromElements(mu, elements) {
+    var rad = Math.PI / 180;
+    var e = elements.eccentricity;
+    var i = elements.inclination * rad;
+    var raan = elements.raan * rad;
+    var w = elements.periapsis * rad;
+    var nu = elements.trueAnomaly * rad;
+    if (!(i >= 0 && i <= Math.PI)) {
+      throw new RangeError("inclination must be between 0 and 180 degrees");
+    }
+    var node = [Math.cos(raan), Math.sin(raan), 0];
+    var side = [-Math.sin(raan) * Math.cos(i), Math.cos(raan) * Math.cos(i), Math.sin(i)];
+    var towards = combine(Math.cos(w), node, Math.sin(w), side);
+    var ahead = combine(-Math.sin(w), node, Math.cos(w), side);
+    var parameter = elements.semiMajorAxis * (1 - e * e);
+    var distance = parameter / (1 + e * Math.cos(nu));
+    var speed = Math.sqrt(mu / parameter);
+    return [
+      combine(distance * Math.cos(nu), towards, distance * Math.sin(nu), ahead),
+      combine(-speed * Math.sin(nu), towards, speed * (e + Math.cos(nu)), ahead)
+    ];
+  }
+
+  // Moves an elliptical orbit's true anomaly forward by solving Kepler's equation.
+  function propagateAnomaly(mu, semiMajorAxis, e, trueAnomaly, seconds) {
+    var nu = (trueAnomaly * Math.PI) / 180;
+    var root = Math.sqrt(1 - e * e);
+    var eccentric = Math.atan2(root * Math.sin(nu), e + Math.cos(nu));
+    var mean = eccentric - e * Math.sin(eccentric) +
+      Math.sqrt(mu / semiMajorAxis) / semiMajorAxis * seconds;
+    mean -= 2 * Math.PI * Math.round(mean / (2 * Math.PI));
+    var low = mean - e;
+    var high = mean + e;
+    var x = mean;
+    for (var n = 0; n < 200; n += 1) {
+      var value = x - e * Math.sin(x) - mean;
+      if (value === 0) break;
+      if (value < 0) low = x;
+      else high = x;
+      var step = x - value / (1 - e * Math.cos(x));
+      var next = step > low && step < high ? step : (low + high) / 2;
+      if (Math.abs(next - x) <= 1e-15 * Math.abs(next)) break;
+      x = next;
+    }
+    return angleOf(root * Math.sin(x), Math.cos(x) - e);
+  }
+
+  // Izzo's non-dimensional time of flight; returns [time, y].
+  function lambertTime(x, lam, chordRatio) {
+    var y = Math.sqrt(chordRatio + lam * lam * x * x);
+    var eta = lam * x > 0 ? chordRatio / (y + lam * x) : y - lam * x;
+    var s1 = (1 - lam - x * eta) / 2;
+    if (Math.abs(s1) < 0.5) {
+      var total = 1;
+      var term = 1;
+      for (var k = 0; k < 200; k += 1) {
+        term *= ((3 + k) / (2.5 + k)) * s1;
+        total += term;
+        if (Math.abs(term) < 1e-17 * Math.abs(total)) break;
+      }
+      return [(Math.pow(eta, 3) * 4 / 3 * total + 4 * lam * eta) / 2, y];
+    }
+    var w = 1 - x * x;
+    var psi = x < 1
+      ? Math.atan2(eta * Math.sqrt(w), x * y + lam * w)
+      : Math.asinh(eta * Math.sqrt(-w));
+    return [(psi / Math.sqrt(Math.abs(w)) - x + lam * y) / w, y];
+  }
+
+  // Returns the departure and arrival velocities of the prograde transfer.
+  function lambert(mu, r1, r2, seconds) {
+    if (!(seconds > 0)) throw new RangeError("time_of_flight must be positive");
+    var d1 = norm(r1);
+    var d2 = norm(r2);
+    var normal = cross(r1, r2);
+    var area = norm(normal);
+    if (area <= 1e-10 * d1 * d2) {
+      throw new RangeError("positions in line with the central body do not define an orbital plane");
+    }
+    var chord = norm(combine(1, r2, -1, r1));
+    var s = (d1 + d2 + chord) / 2;
+    var chordRatio = chord / s;
+    var lam = Math.sqrt(Math.max(0, 1 - chordRatio));
+    var pole = combine(1 / area, normal, 0, normal);
+    if (pole[2] < 0) {
+      lam = -lam;
+      pole = combine(-1, pole, 0, pole);
+    }
+    var target = (Math.sqrt((2 * mu) / s) / s) * seconds;
+    var low = -1;
+    var high = 1;
+    while (lambertTime(Math.expm1(low), lam, chordRatio)[0] < target) {
+      low -= 1;
+      if (low < -30) throw new RangeError("time_of_flight is too long for a single revolution");
+    }
+    while (lambertTime(Math.expm1(high), lam, chordRatio)[0] > target) {
+      high += 1;
+      if (high > 100) throw new RangeError("time_of_flight is too short to solve");
+    }
+    for (var n = 0; n < 100; n += 1) {
+      var middle = (low + high) / 2;
+      if (!(low < middle && middle < high)) break;
+      if (lambertTime(Math.expm1(middle), lam, chordRatio)[0] > target) low = middle;
+      else high = middle;
+    }
+    var x = Math.expm1((low + high) / 2);
+    var y = lambertTime(x, lam, chordRatio)[1];
+    var gamma = Math.sqrt((mu * s) / 2);
+    var rho = (d1 - d2) / chord;
+    var sigma = Math.sqrt(Math.max(0, 1 - rho * rho));
+    var radial1 = (gamma * (lam * y - x - rho * (lam * y + x))) / d1;
+    var radial2 = (-gamma * (lam * y - x + rho * (lam * y + x))) / d2;
+    var transverse = gamma * sigma * (y + lam * x);
+    return [
+      combine(radial1 / d1, r1, transverse / (d1 * d1), cross(pole, r1)),
+      combine(radial2 / d2, r2, transverse / (d2 * d2), cross(pole, r2))
+    ];
+  }
+
+  // aero.frames: SGP4's TEME axes to Earth-fixed ITRS, with UT1 - UTC and polar motion zero.
+  function itrsFromTeme(position, time) {
+    var days = time / 86400000;
+    var t = (days + 2440587.5 - 2451545) / 36525;
+    var seconds = -6.2e-6 * t * t * t + 0.093104 * t * t +
+      (876600 * 3600 + 8640184.812866) * t + 67310.54841;
+    var angle = (((seconds / 240) % 360) * Math.PI) / 180;
+    return [
+      Math.cos(angle) * position[0] + Math.sin(angle) * position[1],
+      -Math.sin(angle) * position[0] + Math.cos(angle) * position[1],
+      position[2]
+    ];
+  }
+
+  function geodeticFromItrs(position) {
+    var a = 6378137;
+    var f = 1 / 298.257223563;
+    var e2 = f * (2 - f);
+    var z = position[2];
+    if (norm(position) === 0) throw new RangeError("position must be non-zero");
+    var p = Math.hypot(position[0], position[1]);
+    var phi = Math.atan2(z, p * (1 - e2));
+    for (var n = 0; n < 20; n += 1) {
+      var previous = phi;
+      var sine = Math.sin(phi);
+      phi = Math.atan2(z + (e2 * a * sine) / Math.sqrt(1 - e2 * sine * sine), p);
+      if (Math.abs(phi - previous) < 1e-12) break;
+    }
+    var sinPhi = Math.sin(phi);
+    return [
+      (phi * 180) / Math.PI,
+      (Math.atan2(position[1], position[0]) * 180) / Math.PI,
+      p * Math.cos(phi) + z * sinPhi - a * Math.sqrt(1 - e2 * sinPhi * sinPhi)
+    ];
+  }
+
   // aero.rocketry constants.
   var STANDARD_GRAVITY = 9.80665;
 
@@ -200,6 +443,51 @@
     if (thrustForce < 0) throw new RangeError("thrust_force must not be negative");
     if (mass <= 0) throw new RangeError("mass must be positive");
     return thrustForce / (mass * STANDARD_GRAVITY);
+  }
+
+  // aero.performance functions.
+  function requirePositive(values) {
+    Object.keys(values).forEach(function (name) {
+      if (!(values[name] > 0)) throw new RangeError(name + " must be positive");
+    });
+  }
+
+  function stallSpeed(mass, rho, area, clMax) {
+    requirePositive({ mass: mass, rho: rho, area: area, cl_max: clMax });
+    return Math.sqrt((2 * mass * STANDARD_GRAVITY) / (rho * area * clMax));
+  }
+
+  function jetEndurance(consumption, liftToDrag, initialMass, finalMass) {
+    requirePositive({ thrust_specific_fuel_consumption: consumption, lift_to_drag: liftToDrag });
+    return (
+      (liftToDrag / (consumption * STANDARD_GRAVITY)) * Math.log(massRatio(initialMass, finalMass))
+    );
+  }
+
+  function propellerRange(efficiency, consumption, liftToDrag, initialMass, finalMass) {
+    requirePositive({
+      propeller_efficiency: efficiency,
+      power_specific_fuel_consumption: consumption,
+      lift_to_drag: liftToDrag
+    });
+    if (efficiency > 1) throw new RangeError("propeller_efficiency must not exceed 1");
+    return (
+      ((efficiency * liftToDrag) / (consumption * STANDARD_GRAVITY)) *
+      Math.log(massRatio(initialMass, finalMass))
+    );
+  }
+
+  // Ground rolls with the drag and lift of the roll itself neglected (cl = cd = 0).
+  function takeoffGroundRoll(mass, thrust, rho, area, clMax) {
+    var speed = 1.2 * stallSpeed(mass, rho, area, clMax);
+    var force = thrust - 0.03 * mass * STANDARD_GRAVITY;
+    if (force <= 0) throw new RangeError("thrust is too low to accelerate to takeoff speed");
+    return (mass * speed * speed) / (2 * force);
+  }
+
+  function landingGroundRoll(mass, rho, area, clMax) {
+    var speed = 1.3 * stallSpeed(mass, rho, area, clMax);
+    return (speed * speed) / (2 * 0.4 * STANDARD_GRAVITY);
   }
 
   // aero.navigation constants (IUGG mean Earth radius R1).
@@ -524,6 +812,197 @@
     });
   }
 
+  function formatVector(vector, scale, digits) {
+    return vector.map(function (component) {
+      return format(component / scale, digits);
+    }).join(", ");
+  }
+
+  function updateElements() {
+    render("elements-output", function () {
+      var perigee = EARTH_RADIUS + readNumber("el-perigee") * 1000;
+      var apogee = EARTH_RADIUS + readNumber("el-apogee") * 1000;
+      if (perigee < EARTH_RADIUS) throw new RangeError("altitude must be non-negative");
+      if (apogee < perigee) throw new RangeError("apogee must not be below perigee");
+      var axis = (perigee + apogee) / 2;
+      var eccentricity = (apogee - perigee) / (apogee + perigee);
+      var elements = {
+        semiMajorAxis: axis,
+        eccentricity: eccentricity,
+        inclination: readNumber("el-inc"),
+        raan: readNumber("el-raan"),
+        periapsis: readNumber("el-argp"),
+        trueAnomaly: propagateAnomaly(
+          EARTH_MU, axis, eccentricity, readNumber("el-nu"), readNumber("el-minutes") * 60
+        )
+      };
+      var state = stateFromElements(EARTH_MU, elements);
+      return [
+        { label: "Position", value: formatVector(state[0], 1000, 1), unit: "km" },
+        { label: "Velocity", value: formatVector(state[1], 1000, 4), unit: "km/s" },
+        { label: "True anomaly", value: format(elements.trueAnomaly, 3), unit: "°" },
+        { label: "Altitude", value: format((norm(state[0]) - EARTH_RADIUS) / 1000, 1), unit: "km" },
+        { label: "Eccentricity", value: format(eccentricity, 5) },
+        { label: "Period", value: format(orbitalPeriod(EARTH_MU, axis) / 60, 2), unit: "min" }
+      ];
+    });
+  }
+
+  function readVector(ids, scale) {
+    return ids.map(function (id) {
+      return readNumber(id) * scale;
+    });
+  }
+
+  function updateState() {
+    render("state-output", function () {
+      var elements = elementsFromState(
+        EARTH_MU,
+        readVector(["st-x", "st-y", "st-z"], 1000),
+        readVector(["st-vx", "st-vy", "st-vz"], 1000)
+      );
+      return [
+        { label: "Semi-major axis", value: format(elements.semiMajorAxis / 1000, 1), unit: "km" },
+        { label: "Eccentricity", value: format(elements.eccentricity, 5) },
+        { label: "Inclination", value: format(elements.inclination, 3), unit: "°" },
+        { label: "RAAN", value: format(elements.raan, 3), unit: "°" },
+        { label: "Argument of periapsis", value: format(elements.periapsis, 3), unit: "°" },
+        { label: "True anomaly", value: format(elements.trueAnomaly, 3), unit: "°" }
+      ];
+    });
+  }
+
+  function updateLambert() {
+    render("lambert-output", function () {
+      var from = readNumber("lam-from");
+      var to = readNumber("lam-to");
+      if (from < 0 || to < 0) throw new RangeError("altitude must be non-negative");
+      var angle = readNumber("lam-angle");
+      if (!(angle > 0 && angle < 360)) {
+        throw new RangeError("transfer angle must be between 0 and 360 degrees");
+      }
+      var d1 = EARTH_RADIUS + from * 1000;
+      var d2 = EARTH_RADIUS + to * 1000;
+      var c = Math.cos((angle * Math.PI) / 180);
+      var s = Math.sin((angle * Math.PI) / 180);
+      var velocities = lambert(
+        EARTH_MU, [d1, 0, 0], [d2 * c, d2 * s, 0], readNumber("lam-hours") * 3600
+      );
+      var v1 = circularOrbitalVelocity(EARTH_MU, d1);
+      var v2 = circularOrbitalVelocity(EARTH_MU, d2);
+      var burn1 = norm(combine(1, velocities[0], -v1, [0, 1, 0]));
+      var burn2 = norm(combine(1, velocities[1], -v2, [-s, c, 0]));
+      return [
+        { label: "Total delta-v", value: format(burn1 + burn2, 1), unit: "m/s" },
+        { label: "First burn", value: format(burn1, 1), unit: "m/s" },
+        { label: "Second burn", value: format(burn2, 1), unit: "m/s" },
+        { label: "Departure speed", value: format(norm(velocities[0]), 1), unit: "m/s" },
+        { label: "Arrival speed", value: format(norm(velocities[1]), 1), unit: "m/s" }
+      ];
+    });
+  }
+
+  function updateManeuvers() {
+    render("maneuvers-output", function () {
+      var altitudes = readVector(["man-from", "man-via", "man-to"], 1000);
+      if (Math.min.apply(null, altitudes) < 0) throw new RangeError("altitude must be non-negative");
+      var radii = altitudes.map(function (altitude) {
+        return EARTH_RADIUS + altitude;
+      });
+      var burns = biellipticDeltaV(EARTH_MU, radii[0], radii[1], radii[2]);
+      var direct = hohmannDeltaV(EARTH_MU, radii[0], radii[2]);
+      var time = biellipticTransferTime(EARTH_MU, radii[0], radii[1], radii[2]);
+      var speed = circularOrbitalVelocity(EARTH_MU, radii[2]);
+      return [
+        { label: "Bi-elliptic delta-v", value: format(burns[0] + burns[1] + burns[2], 1), unit: "m/s" },
+        { label: "Three burns", value: formatVector(burns, 1, 1), unit: "m/s" },
+        { label: "Transfer time", value: format(time / 3600, 2), unit: "h" },
+        { label: "Hohmann delta-v", value: format(direct[0] + direct[1], 1), unit: "m/s" },
+        {
+          label: "Plane change in final orbit",
+          value: format(planeChangeDeltaV(speed, speed, readNumber("man-angle")), 1),
+          unit: "m/s"
+        }
+      ];
+    });
+  }
+
+  function updateFrames() {
+    render("frames-output", function () {
+      var input = document.getElementById("fr-time");
+      var text = input.value.trim();
+      var match = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(:\d\d(?:\.\d+)?)?Z?$/.exec(text);
+      var time = NaN;
+      if (match) {
+        var year = Number(match[1]);
+        var month = Number(match[2]);
+        var day = Number(match[3]);
+        var hour = Number(match[4]);
+        var minute = Number(match[5]);
+        var secondsMatch = /:(\d\d)(?:\.\d+)?$/.exec(match[6] || "");
+        var second = secondsMatch ? Number(secondsMatch[1]) : 0;
+        var leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+        var daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        var validCalendar =
+          month >= 1 && month <= 12 &&
+          day >= 1 && day <= daysInMonth[month - 1] &&
+          hour <= 23 && minute <= 59 && second <= 59;
+        if (validCalendar) {
+          time = Date.parse(text.replace(" ", "T").replace(/Z$/, "") + "Z");
+        }
+      }
+      if (isNaN(time)) {
+        var error = new RangeError("Enter a UTC time such as 2026-12-29T12:00:00");
+        error.input = input;
+        throw error;
+      }
+      var fixed = itrsFromTeme(readVector(["fr-x", "fr-y", "fr-z"], 1000), time);
+      var place = geodeticFromItrs(fixed);
+      return [
+        { label: "ITRS position", value: formatVector(fixed, 1000, 3), unit: "km" },
+        { label: "Latitude", value: format(place[0], 4), unit: "°" },
+        { label: "Longitude", value: format(place[1], 4), unit: "°" },
+        { label: "Altitude", value: format(place[2] / 1000, 3), unit: "km" }
+      ];
+    });
+  }
+
+  function updatePerformance() {
+    render("performance-output", function () {
+      var altitude = readNumber("perf-alt");
+      var mass = readNumber("perf-mass");
+      var fuel = readNumber("perf-fuel");
+      if (fuel < 0) throw new RangeError("fuel must not be negative");
+      var area = readNumber("perf-area");
+      var clMax = readNumber("perf-clmax");
+      var liftToDrag = readNumber("perf-ld");
+      var velocity = readNumber("perf-v");
+      requirePositive({ velocity: velocity });
+      var endurance = jetEndurance(readNumber("perf-tsfc") * 1e-6, liftToDrag, mass, mass - fuel);
+      var seaLevel = density(0);
+      return [
+        { label: "Range", value: format((velocity * endurance) / 1000, 0), unit: "km" },
+        { label: "Endurance", value: format(endurance / 3600, 2), unit: "h" },
+        { label: "Stall speed at altitude", value: format(stallSpeed(mass, density(altitude), area, clMax), 1), unit: "m/s" },
+        { label: "Glide to sea level", value: format((altitude * liftToDrag) / 1000, 1), unit: "km" },
+        { label: "Takeoff roll, sea level", value: format(takeoffGroundRoll(mass, readNumber("perf-thrust") * 1000, seaLevel, area, clMax), 0), unit: "m" },
+        { label: "Landing roll, sea level", value: format(landingGroundRoll(mass - fuel, seaLevel, area, clMax), 0), unit: "m" }
+      ];
+    });
+  }
+
+  function updatePropeller() {
+    render("propeller-output", function () {
+      var mass = readNumber("prop-mass");
+      var fuel = readNumber("prop-fuel");
+      if (fuel < 0) throw new RangeError("fuel must not be negative");
+      var range = propellerRange(
+        readNumber("prop-eff"), readNumber("prop-psfc") * 1e-9, readNumber("prop-ld"), mass, mass - fuel
+      );
+      return [{ label: "Range", value: format(range / 1000, 1), unit: "km" }];
+    });
+  }
+
   // Range sliders mirror their number input in both directions. The slider's own
   // listener runs before the form's, so calculators always read the synced value.
   function setupSliders() {
@@ -571,6 +1050,13 @@
   bind("rocketry-form", updateRocketry);
   bind("navigation-form", updateNavigation);
   bind("radio-form", updateRadio);
+  bind("elements-form", updateElements);
+  bind("state-form", updateState);
+  bind("lambert-form", updateLambert);
+  bind("maneuvers-form", updateManeuvers);
+  bind("frames-form", updateFrames);
+  bind("performance-form", updatePerformance);
+  bind("propeller-form", updatePropeller);
 
   // Adds a copy button to every code block so snippets can be copied in one click.
   function setupCopyButtons() {
@@ -1887,9 +2373,9 @@
   function setupCardCounts() {
     each("[data-count-for]", function (element) {
       var module = element.getAttribute("data-count-for");
-      var parts = ["method", "function"].map(function (kind) {
+      var parts = ["method", "function", "class"].map(function (kind) {
         var count = document.querySelectorAll("#api-" + module + ' .api-entry[data-kind="' + kind + '"]').length;
-        return count ? count + " " + kind + (count === 1 ? "" : "s") : "";
+        return count ? count + " " + kind + (count === 1 ? "" : kind === "class" ? "es" : "s") : "";
       }).filter(Boolean);
       if (parts.length) element.textContent = parts.join(", ");
     });
@@ -2179,12 +2665,13 @@
     each(".api-entry", function (entry) {
       var module = entry.id.split("-")[1];
       var name = textOf(entry.querySelector(".api-name"));
-      var method = entry.getAttribute("data-kind") === "method";
+      var kind = entry.getAttribute("data-kind");
+      var method = kind === "method";
       var client = method
         ? textOf(document.querySelector("#api-" + module + " .api-client code")).split("(")[0]
         : "";
       var path = "aero." + module + (client ? "." + client : "");
-      add(method ? "Method" : "Function", 3, name, path + " \u2014 " + textOf(entry.querySelector("dd")),
+      add(kind.charAt(0).toUpperCase() + kind.slice(1), 3, name, path + " \u2014 " + textOf(entry.querySelector("dd")),
         "aero." + module + "." + name + " " + textOf(entry.querySelector("dt")),
         { element: entry, hash: "#" + entry.id });
     });
