@@ -13,7 +13,7 @@ space-agency data services (NASA, ESA, ISS and ISRO) and satellite data
 [MCP server](#satellite-mcp-server) that lets AI assistants find, track
 and listen to any catalogued satellite.
 
-**Website: <https://charles2ke.github.io/aero/>** — interactive calculators,
+**Website: <https://charles2ke.github.io/Aero/>** — interactive calculators,
 a live data explorer, a searchable API reference and the latest changes at
 each data source. Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd>
 <kbd>K</kbd> on a Mac) or <kbd>/</kbd> to search, or link straight to a
