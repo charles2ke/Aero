@@ -64,5 +64,5 @@ def test_installation_requests_minimum_matches_pyproject():
         for requirement in project["dependencies"]
         if requirement.startswith("requests")
     )
-    website = (WEBSITE / "index.html").read_text()
+    website = (WEBSITE / "index.html").read_text(encoding="utf-8")
     assert f"<code>requests</code> {requests_minimum} or newer" in website
