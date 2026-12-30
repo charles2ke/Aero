@@ -3,8 +3,8 @@ requires = ["setuptools>=78.1.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "aero"
-version = "0.1.0"
+name = "charles2ke-aero"
+version = "0.2.0"
 description = "Aerospace engineering calculations: atmosphere, aerodynamics, and orbital mechanics"
 readme = "README.md"
 license = "MIT"
@@ -18,12 +18,21 @@ dependencies = [
 satellite = [
     "sgp4>=2.27",
 ]
+units = [
+    "astropy>=6.1",
+]
 mcp = [
     "mcp>=2.4.1,<3",
     "sgp4>=2.27",
 ]
 
+[project.urls]
+Homepage = "https://charles2ke.github.io/aero/"
+Repository = "https://github.com/charles2ke/aero"
+Changelog = "https://github.com/charles2ke/aero/blob/main/CHANGELOG.md"
+
 [project.scripts]
+aero = "aero.cli:main"
 aero-mcp = "aero.mcp_server:main"
 
 [tool.setuptools]

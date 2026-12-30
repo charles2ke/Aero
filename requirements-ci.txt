@@ -12,6 +12,10 @@ anyio==4.16.0
     #   mcp
     #   sse-starlette
     #   starlette
+astropy==8.0.3
+    # via -r requirements-ci.in
+astropy-iers-data==0.2026.12.28.0.32.20
+    # via astropy
 attrs==26.1.0
     # via
     #   jsonschema
@@ -75,12 +79,17 @@ mdurl==0.1.2
     # via markdown-it-py
 msgpack==1.2.4
     # via cachecontrol
+numpy==2.6.0
+    # via
+    #   astropy
+    #   pyerfa
 opentelemetry-api==1.46.2
     # via mcp
 packageurl-python==0.17.6
     # via cyclonedx-python-lib
 packaging==26.4
     # via
+    #   astropy
     #   build
     #   pip-audit
     #   pip-requirements-parser
@@ -109,6 +118,8 @@ pydantic==2.14.4
     #   mcp-types
 pydantic-core==2.50.5
     # via pydantic
+pyerfa==2.0.1.5
+    # via astropy
 pygments==2.21.1
     # via
     #   pytest
@@ -127,6 +138,8 @@ pytest-cov==7.1.0
     # via -r requirements-ci.in
 python-multipart==0.0.37
     # via mcp
+pyyaml==6.0.5
+    # via astropy
 referencing==0.37.0
     # via
     #   jsonschema

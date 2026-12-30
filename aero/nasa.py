@@ -44,6 +44,8 @@ from typing import Any, Optional, Union
 
 import requests
 
+from .policy import RequestPolicy, _decode_json
+
 #: Base URL for the api.nasa.gov Open APIs portal.
 NASA_API_BASE_URL = "https://api.nasa.gov"
 
@@ -113,6 +115,10 @@ class NASAClient:
         Optional TechPort API token, sent as an ``Authorization: Bearer``
         header to techport.nasa.gov. If omitted, the ``TECHPORT_API_TOKEN``
         environment variable is used when set.
+    policy:
+        Optional :class:`~aero.policy.RequestPolicy` that caches responses
+        and retries failed requests. Each client gets its own default
+        policy; pass one policy to several clients to share its cache.
     """
 
     def __init__(
@@ -121,10 +127,12 @@ class NASAClient:
         session: Optional[requests.Session] = None,
         timeout: float = DEFAULT_TIMEOUT,
         techport_token: Optional[str] = None,
+        policy: Optional[RequestPolicy] = None,
     ) -> None:
         self.api_key = api_key or os.environ.get("NASA_API_KEY", DEMO_KEY)
         self.session = session or requests.Session()
         self.timeout = timeout
+        self.policy = policy if policy is not None else RequestPolicy()
         self.techport_token = techport_token or os.environ.get("TECHPORT_API_TOKEN")
 
     # -- internal helpers -------------------------------------------------
@@ -139,7 +147,7 @@ class NASAClient:
         if headers:
             kwargs["headers"] = headers
         try:
-            response = self.session.get(url, **kwargs)
+            response = self.policy.get(self.session, url, **kwargs)
         except requests.RequestException as exc:
             raise NASAAPIError(
                 f"NASA API request to {url} failed ({type(exc).__name__})"
@@ -150,7 +158,7 @@ class NASAClient:
                 f"with status {response.status_code}"
             )
         try:
-            return response.json()
+            return _decode_json(self.policy, response, url, params)
         except ValueError as exc:
             raise NASAAPIError(
                 f"NASA API request to {url} returned invalid JSON "

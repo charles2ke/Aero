@@ -30,12 +30,15 @@ publishes its data under the CC BY-SA 4.0 licence.
 
 from __future__ import annotations
 
+import threading
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Union
 
 import requests
 
 from . import __version__
+from .policy import RequestPolicy
 
 #: URL for the CelesTrak general perturbations (GP) orbital element service.
 CELESTRAK_GP_URL = "https://celestrak.org/NORAD/elements/gp.php"
@@ -110,24 +113,48 @@ class SatelliteClient:
         session you pass in is used as is.
     timeout:
         Request timeout, in seconds.
+    policy:
+        Optional :class:`~aero.policy.RequestPolicy` that caches responses
+        and retries failed requests. Each client gets its own default
+        policy; pass one policy to several clients to share its cache.
     """
 
     def __init__(
         self,
         session: Optional[requests.Session] = None,
         timeout: float = DEFAULT_TIMEOUT,
+        policy: Optional[RequestPolicy] = None,
     ) -> None:
         if session is None:
             session = requests.Session()
             session.headers["User-Agent"] = USER_AGENT
         self.session = session
         self.timeout = timeout
+        self.policy = policy if policy is not None else RequestPolicy()
+        self._request_state = threading.local()
+
+    def _reset_request_cache_time(self) -> None:
+        self._request_state.cache_time = None
+
+    def _request_cache_time(self) -> Optional[float]:
+        return getattr(self._request_state, "cache_time", None)
 
     # -- internal helpers -------------------------------------------------
 
-    def _request(self, url: str, params: Optional[dict]) -> Any:
+    def _request(
+        self, url: str, params: Optional[dict], cache_ttl: Optional[float] = None
+    ) -> Any:
         try:
-            return self.session.get(url, params=params, timeout=self.timeout)
+            if cache_ttl is not None:
+                response = self.policy.get(
+                    self.session, url, params=params, timeout=self.timeout, cache_ttl=cache_ttl
+                )
+            else:
+                response = self.policy.get(self.session, url, params=params, timeout=self.timeout)
+            self._request_state.cache_time = getattr(
+                response, "_aero_cache_time", time.monotonic()
+            )
+            return response
         except requests.RequestException as exc:
             raise SatelliteAPIError(f"Request to {url} failed: {exc}") from exc
 
@@ -138,27 +165,34 @@ class SatelliteClient:
                 f"{response.status_code}: {response.text}"
             )
 
-    def _json(self, url: str, response: Any) -> Any:
+    def _json(self, url: str, response: Any, params: Optional[dict] = None) -> Any:
         try:
             return response.json()
         except ValueError as exc:
+            invalidate = getattr(self.policy, "invalidate", None)
+            if callable(invalidate):
+                invalidate(url, params=params)
             raise SatelliteAPIError(
                 f"Satellite data service at {url} returned invalid JSON: "
                 f"{response.text[:200]}"
             ) from exc
 
-    def _get(self, url: str, params: Optional[dict] = None) -> Any:
-        response = self._request(url, params)
+    def _get(
+        self, url: str, params: Optional[dict] = None, cache_ttl: Optional[float] = None
+    ) -> Any:
+        response = self._request(url, params, cache_ttl=cache_ttl)
         self._check(url, response)
-        return self._json(url, response)
+        return self._json(url, response, params=params)
 
-    def _get_celestrak(self, url: str, params: dict, fmt: str) -> Any:
-        response = self._request(url, params)
+    def _get_celestrak(
+        self, url: str, params: dict, fmt: str, cache_ttl: Optional[float] = None
+    ) -> Any:
+        response = self._request(url, params, cache_ttl=cache_ttl)
         if _no_data(response.text):
             return [] if fmt in _JSON_FORMATS else ""
         self._check(url, response)
         if fmt in _JSON_FORMATS:
-            return self._json(url, response)
+            return self._json(url, response, params=params)
         return response.text
 
     # -- CelesTrak -----------------------------------------------------------
@@ -170,6 +204,7 @@ class SatelliteClient:
         group: Optional[str] = None,
         name: Optional[str] = None,
         fmt: str = "json",
+        cache_ttl: Optional[float] = None,
     ) -> Any:
         """Return current orbital elements from CelesTrak's GP service.
 
@@ -182,11 +217,14 @@ class SatelliteClient:
         as ``"csv"``, ``"xml"`` or ``"tle"`` (returned as a string). TLE
         output omits objects with catalogue numbers above 99999. A query
         that matches nothing returns an empty list (or an empty string).
+
+        ``cache_ttl`` overrides the policy's cache lifetime for this request;
+        use zero to bypass the cache without changing the shared policy.
         """
         params = _selector(norad_id, intdes, group, name)
         fmt = fmt.lower()
         params["FORMAT"] = fmt
-        return self._get_celestrak(CELESTRAK_GP_URL, params, fmt)
+        return self._get_celestrak(CELESTRAK_GP_URL, params, fmt, cache_ttl=cache_ttl)
 
     def satcat(
         self,
@@ -258,19 +296,23 @@ class SatelliteClient:
             params["alive"] = "true" if alive else "false"
         return self._get(f"{SATNOGS_DB_BASE_URL}/transmitters/", params)
 
-    def satnogs_tle(self, norad_id: Optional[int] = None) -> Any:
+    def satnogs_tle(
+        self, norad_id: Optional[int] = None, cache_ttl: Optional[float] = None
+    ) -> Any:
         """Return the latest two-line elements in SatNOGS DB, optionally for one ``norad_id``.
 
         Each entry has the name line ``tle0``, the element lines ``tle1``
         and ``tle2``, the ``tle_source`` and when it was ``updated``.
         SatNOGS carries elements for newly launched satellites that are not
         yet in the public catalogue, often under temporary catalogue
-        numbers.
+        numbers. ``cache_ttl`` overrides the policy's cache lifetime for this
+        request; use zero to bypass the cache without changing the shared
+        policy.
         """
         params: dict = {"format": "json"}
         if norad_id is not None:
             params["norad_cat_id"] = norad_id
-        return self._get(f"{SATNOGS_DB_BASE_URL}/tle/", params)
+        return self._get(f"{SATNOGS_DB_BASE_URL}/tle/", params, cache_ttl=cache_ttl)
 
     # -- SatNOGS Network -----------------------------------------------------
 

@@ -30,6 +30,8 @@ from typing import Any, Iterable, Optional, Union
 
 import requests
 
+from .policy import RequestPolicy, _decode_json
+
 #: NORAD catalogue number of the International Space Station (ZARYA).
 ISS_NORAD_ID = 25544
 
@@ -60,21 +62,27 @@ class ISSClient:
         session is created if not provided.
     timeout:
         Request timeout, in seconds.
+    policy:
+        Optional :class:`~aero.policy.RequestPolicy` that caches responses
+        and retries failed requests. Each client gets its own default
+        policy; pass one policy to several clients to share its cache.
     """
 
     def __init__(
         self,
         session: Optional[requests.Session] = None,
         timeout: float = DEFAULT_TIMEOUT,
+        policy: Optional[RequestPolicy] = None,
     ) -> None:
         self.session = session or requests.Session()
         self.timeout = timeout
+        self.policy = policy if policy is not None else RequestPolicy()
 
     # -- internal helpers -------------------------------------------------
 
     def _get(self, url: str, params: Optional[dict] = None) -> Any:
         try:
-            response = self.session.get(url, params=params, timeout=self.timeout)
+            response = self.policy.get(self.session, url, params=params, timeout=self.timeout)
         except requests.RequestException as exc:
             raise ISSAPIError(f"Request to {url} failed: {exc}") from exc
         if not response.ok:
@@ -82,11 +90,11 @@ class ISSClient:
                 f"ISS data service request to {url} failed with status "
                 f"{response.status_code}: {response.text}"
             )
-        return response.json()
+        return _decode_json(self.policy, response, url, params)
 
     def _get_text(self, url: str, params: Optional[dict] = None) -> str:
         try:
-            response = self.session.get(url, params=params, timeout=self.timeout)
+            response = self.policy.get(self.session, url, params=params, timeout=self.timeout)
         except requests.RequestException as exc:
             raise ISSAPIError(f"Request to {url} failed: {exc}") from exc
         if not response.ok:

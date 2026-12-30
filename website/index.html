@@ -58,7 +58,7 @@
       "programmingLanguage": "Python",
       "runtimePlatform": "Python 3.11+",
       "license": "https://opensource.org/licenses/MIT",
-      "dateModified": "2026-12-16",
+      "dateModified": "2026-12-29",
       "keywords": "aerospace engineering, Python, standard atmosphere, aerodynamics, orbital mechanics, rocketry, great-circle navigation, NASA API, ESA, ISS, ISRO, satellite tracking, SGP4, CelesTrak, SatNOGS, Model Context Protocol, MCP server",
       "isPartOf": { "@id": "https://charles2ke.github.io/aero/#website" }
     }
@@ -237,10 +237,10 @@
         <kbd data-shortcut aria-hidden="true">Ctrl K</kbd>
       </button>
       <dl class="hero-stats">
-        <div class="stat"><dt>Calculators</dt><dd data-stat="calculators">7</dd></div>
+        <div class="stat"><dt>Calculators</dt><dd data-stat="calculators">14</dd></div>
         <div class="stat"><dt>Data clients</dt><dd data-stat="clients">5</dd></div>
         <div class="stat"><dt>Explorer endpoints</dt><dd data-stat="endpoints">39</dd></div>
-        <div class="stat"><dt>API entries</dt><dd data-stat="functions">96</dd></div>
+        <div class="stat"><dt>API entries</dt><dd data-stat="functions">123</dd></div>
       </dl>
     </div>
 
@@ -497,7 +497,7 @@
     <div class="section-head">
       <p class="kicker">The library</p>
       <h2 id="modules-heading"><svg class="icon heading-icon" aria-hidden="true" focusable="false"><use href="#icon-satellite"></use></svg>Modules</h2>
-      <p class="section-intro">Six calculation modules implement textbook formulas with input validation. Five data clients wrap public space-agency and satellite services behind one consistent interface, and an MCP server hands the satellite tools to your AI assistant.</p>
+      <p class="section-intro">Eight calculation modules implement textbook formulas with input validation, with optional Astropy units. Five data clients wrap public space-agency and satellite services behind one consistent interface with shared caching and retries, and an MCP server hands the satellite tools to your AI assistant.</p>
     </div>
     <div class="cards">
       <article class="card module-card spotlight" id="module-atmosphere">
@@ -512,11 +512,23 @@
         <p class="card-desc">Dynamic pressure, lift, drag, lift-to-drag ratio, Mach number and Reynolds number.</p>
         <p class="card-actions"><a class="try-link" href="#aero-form">Try it<span class="sr-only"> with aero.aerodynamics</span> <svg class="icon link-icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg></a><a class="ref-link" href="#api-aerodynamics"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Reference<span class="sr-only"> for aero.aerodynamics</span></a></p>
       </article>
+      <article class="card module-card spotlight" id="module-performance">
+        <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-wing"></use></svg></span><span class="card-count" data-count-for="performance">7 functions</span></div>
+        <h3><code>aero.performance</code></h3>
+        <p class="card-desc">Stall speed, glide range, Breguet range and endurance, and takeoff and landing ground rolls.</p>
+        <p class="card-actions"><a class="try-link" href="#performance-form">Try it<span class="sr-only"> with aero.performance</span> <svg class="icon link-icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg></a><a class="ref-link" href="#api-performance"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Reference<span class="sr-only"> for aero.performance</span></a></p>
+      </article>
       <article class="card module-card spotlight" id="module-orbital">
-        <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-orbit"></use></svg></span><span class="card-count" data-count-for="orbital">6 functions</span></div>
+        <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-orbit"></use></svg></span><span class="card-count" data-count-for="orbital">17 functions, 1 class</span></div>
         <h3><code>aero.orbital</code></h3>
-        <p class="card-desc">Vis-viva and circular orbital velocity, orbital period, escape velocity and Hohmann transfers.</p>
+        <p class="card-desc">Orbital elements to and from state vectors, two-body propagation, Lambert's problem, Hohmann and bi-elliptic transfers and plane changes.</p>
         <p class="card-actions"><a class="try-link" href="#orbital-form">Try it<span class="sr-only"> with aero.orbital</span> <svg class="icon link-icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg></a><a class="ref-link" href="#api-orbital"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Reference<span class="sr-only"> for aero.orbital</span></a></p>
+      </article>
+      <article class="card module-card spotlight" id="module-frames">
+        <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-globe"></use></svg></span><span class="card-count" data-count-for="frames">3 functions</span></div>
+        <h3><code>aero.frames</code></h3>
+        <p class="card-desc">State vectors between TEME, GCRS (ECI) and ITRS (ECEF), and WGS 84 latitude, longitude and altitude.</p>
+        <p class="card-actions"><a class="try-link" href="#frames-form">Try it<span class="sr-only"> with aero.frames</span> <svg class="icon link-icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg></a><a class="ref-link" href="#api-frames"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Reference<span class="sr-only"> for aero.frames</span></a></p>
       </article>
       <article class="card module-card spotlight" id="module-rocketry">
         <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-rocket"></use></svg></span><span class="card-count" data-count-for="rocketry">11 functions</span></div>
@@ -531,9 +543,9 @@
         <p class="card-actions"><a class="try-link" href="#navigation-form">Try it<span class="sr-only"> with aero.navigation</span> <svg class="icon link-icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg></a><a class="ref-link" href="#api-navigation"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Reference<span class="sr-only"> for aero.navigation</span></a></p>
       </article>
       <article class="card module-card spotlight" id="module-tracking">
-        <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-radar"></use></svg></span><span class="card-count" data-count-for="tracking">9 functions</span></div>
+        <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-radar"></use></svg></span><span class="card-count" data-count-for="tracking">10 functions</span></div>
         <h3><code>aero.tracking</code></h3>
-        <p class="card-desc">SGP4 positions, look angles and pass predictions for any satellite, plus Doppler-corrected radio frequencies and free-space path loss.</p>
+        <p class="card-desc">SGP4 positions, look angles, ground tracks and pass predictions for any satellite, plus Doppler-corrected radio frequencies and free-space path loss.</p>
         <p class="card-actions"><a class="try-link" href="#radio-form">Try it<span class="sr-only"> with aero.tracking</span> <svg class="icon link-icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg></a><a class="ref-link" href="#api-tracking"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Reference<span class="sr-only"> for aero.tracking</span></a></p>
       </article>
       <article class="card module-card spotlight" id="module-nasa">
@@ -565,6 +577,18 @@
         <h3><code>aero.satellite</code></h3>
         <p class="card-desc">Any satellite's orbital elements and catalogue record from CelesTrak, and its radio transmitters and ground-station recordings from SatNOGS.</p>
         <p class="card-actions"><a class="try-link" href="#satellite-explorer">Try it<span class="sr-only"> with aero.satellite</span> <svg class="icon link-icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg></a><a class="ref-link" href="#api-satellite"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Reference<span class="sr-only"> for aero.satellite</span></a></p>
+      </article>
+      <article class="card module-card spotlight" id="module-policy">
+        <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-clock"></use></svg></span><span class="card-count" data-count-for="policy">3 methods</span></div>
+        <h3><code>aero.policy</code></h3>
+        <p class="card-desc">The cache and bounded retries every data client uses by default, tuned to the limits CelesTrak and Launch Library 2 publish.</p>
+        <p class="card-actions"><a class="try-link" href="#policy-example">Try it<span class="sr-only"> with aero.policy</span> <svg class="icon link-icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg></a><a class="ref-link" href="#api-policy"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Reference<span class="sr-only"> for aero.policy</span></a></p>
+      </article>
+      <article class="card module-card spotlight" id="module-units">
+        <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-calculator"></use></svg></span><span class="card-count" data-count-for="units">1 function</span></div>
+        <h3><code>aero.units</code></h3>
+        <p class="card-desc">Optional Astropy quantities in and out of the calculation functions, so kilometers are never taken for meters.</p>
+        <p class="card-actions"><a class="try-link" href="#units-example">Try it<span class="sr-only"> with aero.units</span> <svg class="icon link-icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg></a><a class="ref-link" href="#api-units"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-book"></use></svg>Reference<span class="sr-only"> for aero.units</span></a></p>
       </article>
       <article class="card module-card spotlight" id="module-mcp_server">
         <div class="card-top"><span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-chat"></use></svg></span><span class="card-count" data-count-for="mcp_server">8 methods, 2 functions</span></div>
@@ -713,6 +737,198 @@
           </label>
         </div>
         <output id="radio-output" class="output" role="status" aria-label="Satellite radio link results"></output>
+      </form>
+
+      <form class="calculator spotlight" id="elements-form" data-module="orbital" novalidate aria-labelledby="elements-form-heading">
+        <div class="calc-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-orbit"></use></svg></span>
+          <div><h3 id="elements-form-heading">Orbit propagation</h3><p class="calc-module"><code>aero.orbital</code></p></div>
+        </div>
+        <p class="calc-module">Two-body motion around the Earth, from orbital elements to a state vector.</p>
+        <div class="fields fields-grid">
+          <label for="el-perigee">Perigee altitude (km)
+            <input type="number" id="el-perigee" value="400" min="0" step="any">
+          </label>
+          <label for="el-apogee">Apogee altitude (km)
+            <input type="number" id="el-apogee" value="35786" min="0" step="any">
+          </label>
+          <label for="el-inc">Inclination (°)
+            <input type="number" id="el-inc" value="28.5" min="0" max="180" step="any">
+          </label>
+          <label for="el-raan">RAAN (°)
+            <input type="number" id="el-raan" value="40" step="any">
+          </label>
+          <label for="el-argp">Argument of perigee (°)
+            <input type="number" id="el-argp" value="178" step="any">
+          </label>
+          <label for="el-nu">True anomaly at start (°)
+            <input type="number" id="el-nu" value="0" step="any">
+          </label>
+          <label for="el-minutes">Minutes later
+            <input type="number" id="el-minutes" value="60" step="any">
+          </label>
+        </div>
+        <output id="elements-output" class="output" role="status" aria-label="Propagated orbit results"></output>
+      </form>
+
+      <form class="calculator spotlight" id="state-form" data-module="orbital" novalidate aria-labelledby="state-form-heading">
+        <div class="calc-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-orbit"></use></svg></span>
+          <div><h3 id="state-form-heading">State vector to orbital elements</h3><p class="calc-module"><code>aero.orbital</code></p></div>
+        </div>
+        <p class="calc-module">In an inertial frame centered on the Earth, such as GCRS.</p>
+        <div class="fields fields-grid">
+          <label for="st-x">Position x (km)
+            <input type="number" id="st-x" value="6524.834" step="any">
+          </label>
+          <label for="st-y">Position y (km)
+            <input type="number" id="st-y" value="6862.875" step="any">
+          </label>
+          <label for="st-z">Position z (km)
+            <input type="number" id="st-z" value="6448.296" step="any">
+          </label>
+          <label for="st-vx">Velocity x (km/s)
+            <input type="number" id="st-vx" value="4.901327" step="any">
+          </label>
+          <label for="st-vy">Velocity y (km/s)
+            <input type="number" id="st-vy" value="5.533756" step="any">
+          </label>
+          <label for="st-vz">Velocity z (km/s)
+            <input type="number" id="st-vz" value="-1.976341" step="any">
+          </label>
+        </div>
+        <output id="state-output" class="output" role="status" aria-label="Orbital elements results"></output>
+      </form>
+
+      <form class="calculator spotlight" id="lambert-form" data-module="orbital" novalidate aria-labelledby="lambert-form-heading">
+        <div class="calc-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-orbit"></use></svg></span>
+          <div><h3 id="lambert-form-heading">Timed transfer (Lambert)</h3><p class="calc-module"><code>aero.orbital</code></p></div>
+        </div>
+        <p class="calc-module">The burns to leave one circular orbit and join another in the same plane, in the time you choose.</p>
+        <div class="fields fields-grid">
+          <label for="lam-from">From altitude (km)
+            <input type="number" id="lam-from" value="400" min="0" step="any">
+          </label>
+          <label for="lam-to">To altitude (km)
+            <input type="number" id="lam-to" value="35786" min="0" step="any">
+          </label>
+          <label for="lam-angle">Transfer angle (°)
+            <input type="number" id="lam-angle" value="120" min="0" max="360" step="any">
+          </label>
+          <label for="lam-hours">Time of flight (h)
+            <input type="number" id="lam-hours" value="3" min="0" step="any">
+          </label>
+        </div>
+        <output id="lambert-output" class="output" role="status" aria-label="Timed transfer results"></output>
+      </form>
+
+      <form class="calculator spotlight" id="maneuvers-form" data-module="orbital" novalidate aria-labelledby="maneuvers-form-heading">
+        <div class="calc-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-orbit"></use></svg></span>
+          <div><h3 id="maneuvers-form-heading">Bi-elliptic transfer &amp; plane change</h3><p class="calc-module"><code>aero.orbital</code></p></div>
+        </div>
+        <div class="fields fields-grid">
+          <label for="man-from">From altitude (km)
+            <input type="number" id="man-from" value="400" min="0" step="any">
+          </label>
+          <label for="man-via">Via altitude (km)
+            <input type="number" id="man-via" value="1000000" min="0" step="any">
+          </label>
+          <label for="man-to">To altitude (km)
+            <input type="number" id="man-to" value="200000" min="0" step="any">
+          </label>
+          <label for="man-angle">Plane change (°)
+            <input type="number" id="man-angle" value="10" min="0" max="180" step="any">
+          </label>
+        </div>
+        <output id="maneuvers-output" class="output" role="status" aria-label="Bi-elliptic transfer and plane change results"></output>
+      </form>
+
+      <form class="calculator spotlight" id="frames-form" data-module="frames" novalidate aria-labelledby="frames-form-heading">
+        <div class="calc-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-globe"></use></svg></span>
+          <div><h3 id="frames-form-heading">TEME to Earth-fixed</h3><p class="calc-module"><code>aero.frames</code></p></div>
+        </div>
+        <p class="calc-module">SGP4 output to ITRS and WGS 84, taking UT1 − UTC and polar motion as zero. The Python function also converts GCRS and velocities.</p>
+        <div class="fields fields-grid">
+          <label for="fr-x">TEME x (km)
+            <input type="number" id="fr-x" value="5094.180" step="any">
+          </label>
+          <label for="fr-y">TEME y (km)
+            <input type="number" id="fr-y" value="6127.645" step="any">
+          </label>
+          <label for="fr-z">TEME z (km)
+            <input type="number" id="fr-z" value="6380.345" step="any">
+          </label>
+          <label for="fr-time">Time (UTC)
+            <input type="text" id="fr-time" value="2004-04-06T07:51:28.386" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <output id="frames-output" class="output" role="status" aria-label="Earth-fixed position results"></output>
+      </form>
+
+      <form class="calculator spotlight" id="performance-form" data-module="performance" novalidate aria-labelledby="performance-form-heading">
+        <div class="calc-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-wing"></use></svg></span>
+          <div><h3 id="performance-form-heading">Jet aircraft performance</h3><p class="calc-module"><code>aero.performance</code></p></div>
+        </div>
+        <p class="calc-module">Textbook estimates. The ground rolls leave out drag and lift during the roll.</p>
+        <div class="fields fields-grid">
+          <label for="perf-mass">Takeoff mass (kg)
+            <input type="number" id="perf-mass" value="75000" min="0" step="any">
+          </label>
+          <label for="perf-fuel">Fuel burned (kg)
+            <input type="number" id="perf-fuel" value="15000" min="0" step="any">
+          </label>
+          <label for="perf-alt">Cruise altitude (m)
+            <input type="number" id="perf-alt" value="11000" min="0" max="84852" step="any">
+          </label>
+          <label for="perf-v">Cruise speed (m/s)
+            <input type="number" id="perf-v" value="230" min="0" step="any">
+          </label>
+          <label for="perf-ld">Lift-to-drag ratio
+            <input type="number" id="perf-ld" value="17" min="0" step="any">
+          </label>
+          <label for="perf-tsfc">Fuel use (mg/s per N)
+            <input type="number" id="perf-tsfc" value="16" min="0" step="any">
+          </label>
+          <label for="perf-area">Wing area (m²)
+            <input type="number" id="perf-area" value="122.6" min="0" step="any">
+          </label>
+          <label for="perf-clmax">Maximum lift coefficient
+            <input type="number" id="perf-clmax" value="2.4" min="0" step="any">
+          </label>
+          <label for="perf-thrust">Takeoff thrust (kN)
+            <input type="number" id="perf-thrust" value="240" min="0" step="any">
+          </label>
+        </div>
+        <output id="performance-output" class="output" role="status" aria-label="Jet aircraft performance results"></output>
+      </form>
+
+      <form class="calculator spotlight" id="propeller-form" data-module="performance" novalidate aria-labelledby="propeller-form-heading">
+        <div class="calc-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-wing"></use></svg></span>
+          <div><h3 id="propeller-form-heading">Propeller aircraft range</h3><p class="calc-module"><code>aero.performance</code></p></div>
+        </div>
+        <div class="fields fields-grid">
+          <label for="prop-mass">Takeoff mass (kg)
+            <input type="number" id="prop-mass" value="1100" min="0" step="any">
+          </label>
+          <label for="prop-fuel">Fuel burned (kg)
+            <input type="number" id="prop-fuel" value="130" min="0" step="any">
+          </label>
+          <label for="prop-eff">Propeller efficiency (0–1)
+            <input type="number" id="prop-eff" value="0.8" min="0" max="1" step="any">
+          </label>
+          <label for="prop-psfc">Fuel use (µg/s per W)
+            <input type="number" id="prop-psfc" value="75" min="0" step="any">
+          </label>
+          <label for="prop-ld">Lift-to-drag ratio
+            <input type="number" id="prop-ld" value="10" min="0" step="any">
+          </label>
+        </div>
+        <output id="propeller-output" class="output" role="status" aria-label="Propeller aircraft range results"></output>
       </form>
     </div>
   </section>
@@ -872,7 +1088,7 @@
     <ol class="steps" role="list">
       <li class="step">
         <h3><span class="step-number" aria-hidden="true">1</span>Install and run</h3>
-<pre class="code" tabindex="0" role="region" aria-label="Install and run the MCP server"><code class="language-shell">pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"
+<pre class="code" tabindex="0" role="region" aria-label="Install and run the MCP server"><code class="language-shell">pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"
 
 # stdio, for desktop MCP clients
 aero-mcp
@@ -891,7 +1107,7 @@ aero-mcp --transport streamable-http --port 8000</code></pre>
       "command": "uvx",
       "args": [
         "--from",
-        "aero[mcp] @ git+https://github.com/charles2ke/aero.git",
+        "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git",
         "aero-mcp"
       ]
     }
@@ -908,7 +1124,7 @@ aero-mcp --transport streamable-http --port 8000</code></pre>
       "command": "uvx",
       "args": [
         "--from",
-        "aero[mcp] @ git+https://github.com/charles2ke/aero.git",
+        "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git",
         "aero-mcp"
       ],
       "tools": ["*"]
@@ -1203,14 +1419,54 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
           </dl>
         </details>
       </article>
+      <article class="api-module" id="api-performance" aria-labelledby="api-performance-heading">
+        <div class="api-module-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-wing"></use></svg></span>
+          <h3 id="api-performance-heading"><code>aero.performance</code></h3>
+          <p class="api-blurb">Stall speed, glide, Breguet range and endurance, and takeoff and landing ground rolls.</p>
+        </div>
+        <details class="api-details">
+          <summary><span class="api-count">7 functions</span><span class="sr-only"> in aero.performance</span></summary>
+          <dl class="api-list">
+            <div class="api-entry" id="api-performance-stall_speed" data-kind="function">
+              <dt><code><span class="api-name">stall_speed</span>(mass: float, rho: float, area: float, cl_max: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the level-flight stall speed (m/s) at air density rho (kg/m^3).</dd>
+            </div>
+            <div class="api-entry" id="api-performance-glide_range" data-kind="function">
+              <dt><code><span class="api-name">glide_range</span>(altitude: float, lift_to_drag: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the still-air distance (m) covered gliding down from altitude (m).</dd>
+            </div>
+            <div class="api-entry" id="api-performance-jet_range" data-kind="function">
+              <dt><code><span class="api-name">jet_range</span>(velocity: float, thrust_specific_fuel_consumption: float, lift_to_drag: float, initial_mass: float, final_mass: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the Breguet cruise range (m) of a jet or turbofan aircraft.</dd>
+            </div>
+            <div class="api-entry" id="api-performance-jet_endurance" data-kind="function">
+              <dt><code><span class="api-name">jet_endurance</span>(thrust_specific_fuel_consumption: float, lift_to_drag: float, initial_mass: float, final_mass: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the Breguet endurance (s) of a jet or turbofan aircraft.</dd>
+            </div>
+            <div class="api-entry" id="api-performance-propeller_range" data-kind="function">
+              <dt><code><span class="api-name">propeller_range</span>(propeller_efficiency: float, power_specific_fuel_consumption: float, lift_to_drag: float, initial_mass: float, final_mass: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the Breguet cruise range (m) of a propeller aircraft.</dd>
+            </div>
+            <div class="api-entry" id="api-performance-takeoff_ground_roll" data-kind="function">
+              <dt><code><span class="api-name">takeoff_ground_roll</span>(mass: float, thrust: float, rho: float, area: float, cl_max: float, cl: float = 0.0, cd: float = 0.0, friction: float = 0.03) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the takeoff ground roll (m) on a level runway without wind.</dd>
+            </div>
+            <div class="api-entry" id="api-performance-landing_ground_roll" data-kind="function">
+              <dt><code><span class="api-name">landing_ground_roll</span>(mass: float, rho: float, area: float, cl_max: float, cl: float = 0.0, cd: float = 0.0, friction: float = 0.4) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the landing ground roll (m) on a level runway without wind.</dd>
+            </div>
+          </dl>
+        </details>
+      </article>
       <article class="api-module" id="api-orbital" aria-labelledby="api-orbital-heading">
         <div class="api-module-head">
           <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-orbit"></use></svg></span>
           <h3 id="api-orbital-heading"><code>aero.orbital</code></h3>
-          <p class="api-blurb">Two-body orbital velocity, period, escape velocity and Hohmann transfers.</p>
+          <p class="api-blurb">Two-body orbits: velocities and periods, orbital elements, propagation, Lambert&#x27;s problem, transfers and plane changes.</p>
         </div>
         <details class="api-details">
-          <summary><span class="api-count">6 functions</span><span class="sr-only"> in aero.orbital</span></summary>
+          <summary><span class="api-count">17 functions, 1 class</span><span class="sr-only"> in aero.orbital</span></summary>
           <dl class="api-list">
             <div class="api-entry" id="api-orbital-orbital_velocity" data-kind="function">
               <dt><code><span class="api-name">orbital_velocity</span>(mu: float, radius: float, semi_major_axis: float) -&gt; float</code></dt>
@@ -1229,12 +1485,84 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
               <dd>Return the escape velocity (m/s) at a given radius (m).</dd>
             </div>
             <div class="api-entry" id="api-orbital-hohmann_delta_v" data-kind="function">
-              <dt><code><span class="api-name">hohmann_delta_v</span>(mu: float, initial_radius: float, final_radius: float) -&gt; Tuple[float, float]</code> <span class="tag tag-new">New</span></dt>
+              <dt><code><span class="api-name">hohmann_delta_v</span>(mu: float, initial_radius: float, final_radius: float) -&gt; Tuple[float, float]</code></dt>
               <dd>Return the two burns (m/s) of a Hohmann transfer between circular orbits.</dd>
             </div>
             <div class="api-entry" id="api-orbital-hohmann_transfer_time" data-kind="function">
-              <dt><code><span class="api-name">hohmann_transfer_time</span>(mu: float, initial_radius: float, final_radius: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dt><code><span class="api-name">hohmann_transfer_time</span>(mu: float, initial_radius: float, final_radius: float) -&gt; float</code></dt>
               <dd>Return the coast time (s) of a Hohmann transfer between circular orbits.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-bielliptic_delta_v" data-kind="function">
+              <dt><code><span class="api-name">bielliptic_delta_v</span>(mu: float, initial_radius: float, intermediate_radius: float, final_radius: float) -&gt; Tuple[float, float, float]</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the three burns (m/s) of a bi-elliptic transfer between circular orbits.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-bielliptic_transfer_time" data-kind="function">
+              <dt><code><span class="api-name">bielliptic_transfer_time</span>(mu: float, initial_radius: float, intermediate_radius: float, final_radius: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the coast time (s) of a bi-elliptic transfer between circular orbits.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-plane_change_delta_v" data-kind="function">
+              <dt><code><span class="api-name">plane_change_delta_v</span>(initial_speed: float, final_speed: float, angle: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the burn (m/s) that turns the orbital plane by angle degrees.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-OrbitalElements" data-kind="class">
+              <dt><code><span class="api-name">OrbitalElements</span>(semi_major_axis: ForwardRef(&#x27;float&#x27;), eccentricity: ForwardRef(&#x27;float&#x27;), inclination: ForwardRef(&#x27;float&#x27;), raan: ForwardRef(&#x27;float&#x27;), argument_of_periapsis: ForwardRef(&#x27;float&#x27;), true_anomaly: ForwardRef(&#x27;float&#x27;))</code> <span class="tag tag-new">New</span></dt>
+              <dd>Classical orbital elements: semi-major axis in meters, angles in degrees.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-elements_from_state" data-kind="function">
+              <dt><code><span class="api-name">elements_from_state</span>(mu: float, position: Sequence[float], velocity: Sequence[float]) -&gt; OrbitalElements</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the classical orbital elements of a position (m) and velocity (m/s).</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-state_from_elements" data-kind="function">
+              <dt><code><span class="api-name">state_from_elements</span>(mu: float, elements: Sequence[float]) -&gt; Tuple[Vector, Vector]</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the position (m) and velocity (m/s) described by orbital elements.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-mean_to_true_anomaly" data-kind="function">
+              <dt><code><span class="api-name">mean_to_true_anomaly</span>(mean_anomaly: float, eccentricity: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the true anomaly for a mean anomaly by solving Kepler&#x27;s equation.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-true_to_mean_anomaly" data-kind="function">
+              <dt><code><span class="api-name">true_to_mean_anomaly</span>(true_anomaly: float, eccentricity: float) -&gt; float</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the mean anomaly for a true anomaly, both in degrees.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-propagate_elements" data-kind="function">
+              <dt><code><span class="api-name">propagate_elements</span>(mu: float, elements: Sequence[float], seconds: float) -&gt; OrbitalElements</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return orbital elements moved seconds along their two-body orbit.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-propagate" data-kind="function">
+              <dt><code><span class="api-name">propagate</span>(mu: float, position: Sequence[float], velocity: Sequence[float], seconds: float) -&gt; Tuple[Vector, Vector]</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the position (m) and velocity (m/s) after seconds of two-body motion.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-sample_orbit" data-kind="function">
+              <dt><code><span class="api-name">sample_orbit</span>(mu: float, elements: Sequence[float], count: int = 181) -&gt; List[Vector]</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return count positions (m) around a closed orbit, ready to plot.</dd>
+            </div>
+            <div class="api-entry" id="api-orbital-lambert" data-kind="function">
+              <dt><code><span class="api-name">lambert</span>(mu: float, initial_position: Sequence[float], final_position: Sequence[float], time_of_flight: float, prograde: bool = True) -&gt; Tuple[Vector, Vector]</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the departure and arrival velocities (m/s) that solve Lambert&#x27;s problem.</dd>
+            </div>
+          </dl>
+        </details>
+      </article>
+      <article class="api-module" id="api-frames" aria-labelledby="api-frames-heading">
+        <div class="api-module-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-globe"></use></svg></span>
+          <h3 id="api-frames-heading"><code>aero.frames</code></h3>
+          <p class="api-blurb">TEME, GCRS (ECI) and ITRS (ECEF) state vectors, and WGS 84 latitude, longitude and altitude.</p>
+        </div>
+        <details class="api-details">
+          <summary><span class="api-count">3 functions</span><span class="sr-only"> in aero.frames</span></summary>
+          <dl class="api-list">
+            <div class="api-entry" id="api-frames-convert_state" data-kind="function">
+              <dt><code><span class="api-name">convert_state</span>(position: Sequence[float], velocity: Sequence[float], source: str, target: str, when: datetime, ut1_utc: float = 0.0, polar_motion: Tuple[float, float] = (0.0, 0.0)) -&gt; Tuple[Vector, Vector]</code> <span class="tag tag-new">New</span></dt>
+              <dd>Convert a position (m) and velocity (m/s) between TEME, GCRS and ITRS.</dd>
+            </div>
+            <div class="api-entry" id="api-frames-geodetic_from_itrs" data-kind="function">
+              <dt><code><span class="api-name">geodetic_from_itrs</span>(position: Sequence[float]) -&gt; Tuple[float, float, float]</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the WGS 84 latitude, longitude (degrees) and altitude (m) of an ITRS position.</dd>
+            </div>
+            <div class="api-entry" id="api-frames-itrs_from_geodetic" data-kind="function">
+              <dt><code><span class="api-name">itrs_from_geodetic</span>(latitude: float, longitude: float, altitude: float = 0.0) -&gt; Vector</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return the ITRS position (m) of a WGS 84 latitude, longitude (degrees) and altitude (m).</dd>
             </div>
           </dl>
         </details>
@@ -1339,10 +1667,10 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
         <div class="api-module-head">
           <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-radar"></use></svg></span>
           <h3 id="api-tracking-heading"><code>aero.tracking</code></h3>
-          <p class="api-blurb">SGP4 satellite positions, look angles and pass predictions, Doppler correction and free-space path loss.</p>
+          <p class="api-blurb">SGP4 satellite positions, look angles, ground tracks and pass predictions, Doppler correction and free-space path loss.</p>
         </div>
         <details class="api-details">
-          <summary><span class="api-count">9 functions</span><span class="sr-only"> in aero.tracking</span></summary>
+          <summary><span class="api-count">10 functions</span><span class="sr-only"> in aero.tracking</span></summary>
           <dl class="api-list">
             <div class="api-entry" id="api-tracking-satrec" data-kind="function">
               <dt><code><span class="api-name">satrec</span>(elements: Union[Mapping[str, Any], str, Sequence[str]]) -&gt; Any</code></dt>
@@ -1355,6 +1683,10 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
             <div class="api-entry" id="api-tracking-subpoint" data-kind="function">
               <dt><code><span class="api-name">subpoint</span>(sat: Any, when: Optional[datetime] = None) -&gt; Tuple[float, float, float]</code></dt>
               <dd>Return the satellite&#x27;s geodetic latitude, longitude and altitude.</dd>
+            </div>
+            <div class="api-entry" id="api-tracking-ground_track" data-kind="function">
+              <dt><code><span class="api-name">ground_track</span>(sat: Any, start: Optional[datetime] = None, duration: float = 5400.0, step: float = 60.0) -&gt; List[Tuple[datetime, float, float, float]]</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return points along the satellite&#x27;s ground track, ready to plot.</dd>
             </div>
             <div class="api-entry" id="api-tracking-look_angles" data-kind="function">
               <dt><code><span class="api-name">look_angles</span>(sat: Any, latitude: float, longitude: float, altitude: float = 0.0, when: Optional[datetime] = None) -&gt; Tuple[float, float, float, float]</code></dt>
@@ -1388,7 +1720,7 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
           <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-planet"></use></svg></span>
           <h3 id="api-nasa-heading"><code>aero.nasa</code></h3>
           <p class="api-blurb">NASA Open APIs, APOD, DONKI space weather, EONET, the Image Library, TechPort and the Exoplanet Archive.</p>
-          <p class="api-client"><code>NASAClient(api_key: Optional[str] = None, session: Optional[requests.Session] = None, timeout: float = 30, techport_token: Optional[str] = None)</code> raises <code>NASAAPIError</code></p>
+          <p class="api-client"><code>NASAClient(api_key: Optional[str] = None, session: Optional[requests.Session] = None, timeout: float = 30, techport_token: Optional[str] = None, policy: Optional[RequestPolicy] = None)</code> raises <code>NASAAPIError</code></p>
         </div>
         <details class="api-details">
           <summary><span class="api-count">12 methods</span><span class="sr-only"> in aero.nasa</span></summary>
@@ -1449,7 +1781,7 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
           <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-satellite"></use></svg></span>
           <h3 id="api-esa-heading"><code>aero.esa</code></h3>
           <p class="api-blurb">Copernicus Sentinel products, the Gaia Archive and NEOCC near-Earth object data.</p>
-          <p class="api-client"><code>ESAClient(session: Optional[requests.Session] = None, timeout: float = 30)</code> raises <code>ESAAPIError</code></p>
+          <p class="api-client"><code>ESAClient(session: Optional[requests.Session] = None, timeout: float = 30, policy: Optional[RequestPolicy] = None)</code> raises <code>ESAAPIError</code></p>
         </div>
         <details class="api-details">
           <summary><span class="api-count">6 methods</span><span class="sr-only"> in aero.esa</span></summary>
@@ -1486,7 +1818,7 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
           <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-station"></use></svg></span>
           <h3 id="api-iss-heading"><code>aero.iss</code></h3>
           <p class="api-blurb">ISS state vectors, TLEs, CelesTrak elements and Open Notify crew data.</p>
-          <p class="api-client"><code>ISSClient(session: Optional[requests.Session] = None, timeout: float = 30)</code> raises <code>ISSAPIError</code></p>
+          <p class="api-client"><code>ISSClient(session: Optional[requests.Session] = None, timeout: float = 30, policy: Optional[RequestPolicy] = None)</code> raises <code>ISSAPIError</code></p>
         </div>
         <details class="api-details">
           <summary><span class="api-count">7 methods</span><span class="sr-only"> in aero.iss</span></summary>
@@ -1527,7 +1859,7 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
           <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-globe"></use></svg></span>
           <h3 id="api-isro-heading"><code>aero.isro</code></h3>
           <p class="api-blurb">ISRO catalogues, Launch Library 2 launches and NavIC elements.</p>
-          <p class="api-client"><code>ISROClient(session: Optional[requests.Session] = None, timeout: float = 30)</code> raises <code>ISROAPIError</code></p>
+          <p class="api-client"><code>ISROClient(session: Optional[requests.Session] = None, timeout: float = 30, policy: Optional[RequestPolicy] = None)</code> raises <code>ISROAPIError</code></p>
         </div>
         <details class="api-details">
           <summary><span class="api-count">8 methods</span><span class="sr-only"> in aero.isro</span></summary>
@@ -1572,13 +1904,13 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
           <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-signal"></use></svg></span>
           <h3 id="api-satellite-heading"><code>aero.satellite</code></h3>
           <p class="api-blurb">Orbital elements and the satellite catalogue from CelesTrak, radio transmitters and ground station observations from SatNOGS, for any satellite.</p>
-          <p class="api-client"><code>SatelliteClient(session: Optional[requests.Session] = None, timeout: float = 30)</code> raises <code>SatelliteAPIError</code></p>
+          <p class="api-client"><code>SatelliteClient(session: Optional[requests.Session] = None, timeout: float = 30, policy: Optional[RequestPolicy] = None)</code> raises <code>SatelliteAPIError</code></p>
         </div>
         <details class="api-details">
           <summary><span class="api-count">6 methods</span><span class="sr-only"> in aero.satellite</span></summary>
           <dl class="api-list">
             <div class="api-entry" id="api-satellite-elements" data-kind="method">
-              <dt><code><span class="api-name">elements</span>(norad_id: Optional[int] = None, intdes: Optional[str] = None, group: Optional[str] = None, name: Optional[str] = None, fmt: str = &#x27;json&#x27;) -&gt; Any</code></dt>
+              <dt><code><span class="api-name">elements</span>(norad_id: Optional[int] = None, intdes: Optional[str] = None, group: Optional[str] = None, name: Optional[str] = None, fmt: str = &#x27;json&#x27;, cache_ttl: Optional[float] = None) -&gt; Any</code></dt>
               <dd>Return current orbital elements from CelesTrak&#x27;s GP service.</dd>
             </div>
             <div class="api-entry" id="api-satellite-satcat" data-kind="method">
@@ -1594,12 +1926,57 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
               <dd>Return radio transmitters from SatNOGS DB, optionally for one norad_id.</dd>
             </div>
             <div class="api-entry" id="api-satellite-satnogs_tle" data-kind="method">
-              <dt><code><span class="api-name">satnogs_tle</span>(norad_id: Optional[int] = None) -&gt; Any</code></dt>
+              <dt><code><span class="api-name">satnogs_tle</span>(norad_id: Optional[int] = None, cache_ttl: Optional[float] = None) -&gt; Any</code></dt>
               <dd>Return the latest two-line elements in SatNOGS DB, optionally for one norad_id.</dd>
             </div>
             <div class="api-entry" id="api-satellite-observations" data-kind="method">
               <dt><code><span class="api-name">observations</span>(norad_id: Optional[int] = None, status: Optional[str] = None, ground_station: Optional[int] = None, start: Optional[Union[str, datetime]] = None, end: Optional[Union[str, datetime]] = None) -&gt; Any</code></dt>
               <dd>Return observations from the SatNOGS Network.</dd>
+            </div>
+          </dl>
+        </details>
+      </article>
+      <article class="api-module" id="api-policy" aria-labelledby="api-policy-heading">
+        <div class="api-module-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-clock"></use></svg></span>
+          <h3 id="api-policy-heading"><code>aero.policy</code></h3>
+          <p class="api-blurb">The response cache and bounded retries that every data client uses.</p>
+          <p class="api-client"><code>RequestPolicy(cache_ttl: Optional[Union[float, Mapping[str, float]]] = None, retries: int = 2, backoff: float = 1.0, max_entries: int = 256, cache_dir: Optional[Union[str, os.PathLike]] = None)</code></p>
+        </div>
+        <details class="api-details">
+          <summary><span class="api-count">4 methods</span><span class="sr-only"> in aero.policy</span></summary>
+          <dl class="api-list">
+            <div class="api-entry" id="api-policy-ttl" data-kind="method">
+              <dt><code><span class="api-name">ttl</span>(url: str) -&gt; float</code></dt>
+              <dd>Return how many seconds a response from url is reused for.</dd>
+            </div>
+            <div class="api-entry" id="api-policy-get" data-kind="method">
+              <dt><code><span class="api-name">get</span>(session: requests.Session, url: str, cache_ttl: Optional[float] = None, kwargs: Any) -&gt; Any</code></dt>
+              <dd>Return the response to a GET request, from the cache if it is recent enough.</dd>
+            </div>
+            <div class="api-entry" id="api-policy-clear" data-kind="method">
+              <dt><code><span class="api-name">clear</span>() -&gt; None</code></dt>
+              <dd>Forget every cached response, in memory and in cache_dir.</dd>
+            </div>
+            <div class="api-entry" id="api-policy-invalidate" data-kind="method">
+              <dt><code><span class="api-name">invalidate</span>(url: str, params: Optional[Mapping[str, Any]] = None) -&gt; None</code></dt>
+              <dd>Forget a cached response for url and params, in memory and on disk.</dd>
+            </div>
+          </dl>
+        </details>
+      </article>
+      <article class="api-module" id="api-units" aria-labelledby="api-units-heading">
+        <div class="api-module-head">
+          <span class="icon-badge"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-calculator"></use></svg></span>
+          <h3 id="api-units-heading"><code>aero.units</code></h3>
+          <p class="api-blurb">Optional Astropy quantities in and out of the calculation functions.</p>
+        </div>
+        <details class="api-details">
+          <summary><span class="api-count">1 function</span><span class="sr-only"> in aero.units</span></summary>
+          <dl class="api-list">
+            <div class="api-entry" id="api-units-with_units" data-kind="function">
+              <dt><code><span class="api-name">with_units</span>(function: Callable) -&gt; Callable</code> <span class="tag tag-new">New</span></dt>
+              <dd>Return a version of an aero calculation function that works in Astropy quantities.</dd>
             </div>
           </dl>
         </details>
@@ -1665,16 +2042,19 @@ satellite.SatelliteClient().transmitters(norad_id=25544)  # ISS radio transmitte
     <div class="section-head">
       <p class="kicker">Get started</p>
       <h2 id="install-heading"><svg class="icon heading-icon" aria-hidden="true" focusable="false"><use href="#icon-download"></use></svg>Install &amp; use</h2>
-      <p class="section-intro">aero needs Python 3.11 or newer and <code>requests</code> 2.33 or newer. Install it straight from GitHub; the <code>aero</code> name on PyPI belongs to an unrelated project. Satellite tracking and the MCP server need the optional <code>satellite</code> or <code>mcp</code> extra.</p>
+      <p class="section-intro">aero needs Python 3.11 or newer and <code>requests</code> 2.33 or newer. Install it straight from GitHub; the <code>aero</code> name on PyPI belongs to an unrelated project. A release named <code>charles2ke-aero</code> is planned for PyPI but not published yet. Satellite tracking, the MCP server and Astropy units need the optional <code>satellite</code>, <code>mcp</code> or <code>units</code> extra. Upgrading from 0.1.0? Run <code>pip uninstall aero</code> first, because the package was renamed.</p>
     </div>
     <ol class="steps" role="list">
       <li class="step">
         <h3><span class="step-number" aria-hidden="true">1</span>Install from GitHub</h3>
 <pre class="code" tabindex="0" role="region" aria-label="Install from GitHub"><code class="language-shell">pip install git+https://github.com/charles2ke/aero.git
 
+# The aero command works straight away
+aero atmosphere 5000
+
 # Optional: SGP4 satellite tracking, or tracking plus the MCP server
-pip install "aero[satellite] @ git+https://github.com/charles2ke/aero.git"
-pip install "aero[mcp] @ git+https://github.com/charles2ke/aero.git"</code></pre>
+pip install "charles2ke-aero[satellite] @ git+https://github.com/charles2ke/aero.git"
+pip install "charles2ke-aero[mcp] @ git+https://github.com/charles2ke/aero.git"</code></pre>
       </li>
       <li class="step">
         <h3><span class="step-number" aria-hidden="true">2</span>Or work from a clone</h3>
@@ -1698,7 +2078,28 @@ d = navigation.great_circle_distance(
     40.6413, -73.7781, 51.47, -0.4543)  # JFK → LHR</code></pre>
       </li>
       <li class="step">
-        <h3><span class="step-number" aria-hidden="true">4</span>Run the tests</h3>
+        <h3 id="units-example"><span class="step-number" aria-hidden="true">4</span>Add units</h3>
+<pre class="code" tabindex="0" role="region" aria-label="Units example"><code class="language-python"># Needs the units extra
+from astropy import units as u
+from aero import orbital
+from aero.units import with_units
+
+period = with_units(orbital.orbital_period)
+period(orbital.EARTH_MU * u.m**3 / u.s**2,
+       6778 * u.km).to(u.min)</code></pre>
+      </li>
+      <li class="step">
+        <h3 id="policy-example"><span class="step-number" aria-hidden="true">5</span>Tune caching and retries</h3>
+<pre class="code" tabindex="0" role="region" aria-label="Request policy example"><code class="language-python">from aero import isro, satellite
+from aero.policy import RequestPolicy
+
+# One cache, kept on disk between runs
+policy = RequestPolicy(retries=1, cache_dir="aero-cache")
+sats = satellite.SatelliteClient(policy=policy)
+launches = isro.ISROClient(policy=policy)</code></pre>
+      </li>
+      <li class="step">
+        <h3><span class="step-number" aria-hidden="true">6</span>Run the tests</h3>
 <pre class="code" tabindex="0" role="region" aria-label="Test commands"><code class="language-shell">pip install pytest
 pytest
 

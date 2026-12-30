@@ -1,8 +1,9 @@
-# Keep the runtime and MCP requirements from pyproject.toml here: Dependabot
+# Keep the runtime, MCP and units requirements from pyproject.toml here: Dependabot
 # recompiles requirements-ci.txt from this file alone.
 requests>=2.34.2
 mcp>=2.4.1,<3
 sgp4>=2.27
+astropy>=6.1
 
 build==1.6.1
 pip-audit==2.10.1

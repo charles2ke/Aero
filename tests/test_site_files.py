@@ -45,9 +45,13 @@ def test_readme_images_exist():
     assert not missing, f"README.md links to missing images: {missing}"
 
 
-def test_ci_input_includes_every_runtime_and_mcp_requirement():
+def test_ci_input_includes_every_runtime_mcp_and_units_requirement():
     # Dependabot recompiles the lock from requirements-ci.in alone.
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    required = project["dependencies"] + project["optional-dependencies"]["mcp"]
+    required = (
+        project["dependencies"]
+        + project["optional-dependencies"]["mcp"]
+        + project["optional-dependencies"]["units"]
+    )
     listed = (ROOT / "requirements-ci.in").read_text().splitlines()
     assert set(required) <= set(listed)
