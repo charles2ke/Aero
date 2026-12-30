@@ -33,7 +33,7 @@ jobs:
       - name: Test with coverage
         run: |
           set -o pipefail
-          python -m pytest --cov=aero --cov-report=term-missing -r s | tee /tmp/pytest-output.txt
+          python -m pytest --cov=aero --cov-report=term-missing -r fEs | tee /tmp/pytest-output.txt
           if grep -Eq '[0-9]+ skipped' /tmp/pytest-output.txt; then exit 1; fi
 
   test-python-311:
@@ -54,5 +54,5 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          python -m pytest -r s | tee /tmp/pytest-output.txt
+          python -m pytest -r fEs | tee /tmp/pytest-output.txt
           if grep -Eq '[0-9]+ skipped' /tmp/pytest-output.txt; then exit 1; fi

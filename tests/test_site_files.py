@@ -55,3 +55,14 @@ def test_ci_input_includes_every_runtime_mcp_and_units_requirement():
     )
     listed = (ROOT / "requirements-ci.in").read_text().splitlines()
     assert set(required) <= set(listed)
+
+
+def test_installation_requests_minimum_matches_pyproject():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    requests_minimum = next(
+        requirement.split(">=", 1)[1]
+        for requirement in project["dependencies"]
+        if requirement.startswith("requests")
+    )
+    website = (WEBSITE / "index.html").read_text()
+    assert f"<code>requests</code> {requests_minimum} or newer" in website
