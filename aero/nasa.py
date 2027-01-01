@@ -161,7 +161,10 @@ class NASAClient:
                     body = None
                 if isinstance(body, dict) and isinstance(body.get("error"), dict):
                     code = body["error"].get("code")
-                    for allowed in ("API_KEY_MISSING", "API_KEY_INVALID"):
+                    for allowed in (
+                        "API_KEY_MISSING", "API_KEY_INVALID", "API_KEY_DISABLED",
+                        "API_KEY_UNAUTHORIZED", "API_KEY_UNVERIFIED",
+                    ):
                         if code == allowed:
                             code_suffix = f" ({allowed})"
                             break

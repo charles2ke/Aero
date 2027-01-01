@@ -63,7 +63,13 @@ def test_request_errors_do_not_include_credentials():
     assert "private-key" not in "".join(traceback.format_exception(error.value))
 
 
-@pytest.mark.parametrize("code", ["API_KEY_MISSING", "API_KEY_INVALID"])
+@pytest.mark.parametrize(
+    "code",
+    [
+        "API_KEY_MISSING", "API_KEY_INVALID", "API_KEY_DISABLED",
+        "API_KEY_UNAUTHORIZED", "API_KEY_UNVERIFIED",
+    ],
+)
 def test_gateway_authentication_errors_include_allowlisted_code(code):
     import traceback
 
