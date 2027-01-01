@@ -63,6 +63,86 @@ def test_request_errors_do_not_include_credentials():
     assert "private-key" not in "".join(traceback.format_exception(error.value))
 
 
+@pytest.mark.parametrize("code", ["API_KEY_MISSING", "API_KEY_INVALID"])
+def test_gateway_authentication_errors_include_allowlisted_code(code):
+    import traceback
+
+    session = MagicMock()
+    session.get.return_value = _mock_response(
+        {"error": {"code": code, "message": "private-key"}},
+        status_code=403, ok=False, text="private-key",
+    )
+    client = nasa.NASAClient(api_key="private-key", session=session)
+    with pytest.raises(nasa.NASAAPIError) as error:
+        client.neo_lookup("123")
+    assert str(error.value).endswith(f"status 403 ({code})")
+    assert "private-key" not in "".join(traceback.format_exception(error.value))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [None, [], {"error": None}, {"error": []}, {"error": {"code": []}},
+     {"error": {"code": "private-key"}}, {"error": {"code": "API_KEY_INVALID private-key"}}],
+)
+def test_gateway_error_ignores_unknown_or_malformed_codes(body):
+    session = MagicMock()
+    session.get.return_value = _mock_response(body, status_code=403, ok=False)
+    with pytest.raises(nasa.NASAAPIError) as error:
+        nasa.NASAClient(session=session).neo_lookup("123")
+    assert str(error.value).endswith("status 403")
+
+
+@pytest.mark.parametrize("error_type", [ValueError, RecursionError])
+def test_gateway_error_ignores_invalid_json(error_type):
+    import traceback
+
+    session = MagicMock()
+    session.get.return_value = _mock_response(None, status_code=403, ok=False)
+    session.get.return_value.json.side_effect = error_type("private-key")
+    with pytest.raises(nasa.NASAAPIError) as error:
+        nasa.NASAClient(session=session).neo_lookup("123")
+    assert str(error.value).endswith("status 403")
+    assert "private-key" not in "".join(traceback.format_exception(error.value))
+
+
+def test_gateway_error_ignores_response_decoding_errors():
+    import requests
+    import traceback
+
+    session = MagicMock()
+    session.get.return_value = _mock_response(None, status_code=403, ok=False)
+    session.get.return_value.json.side_effect = requests.exceptions.ContentDecodingError(
+        "private-key"
+    )
+    with pytest.raises(nasa.NASAAPIError) as error:
+        nasa.NASAClient(session=session).neo_lookup("123")
+    assert str(error.value).endswith("status 403")
+    assert "private-key" not in "".join(traceback.format_exception(error.value))
+
+
+@pytest.mark.parametrize("status", [400, 500])
+def test_gateway_code_is_only_used_for_403(status):
+    session = MagicMock()
+    session.get.return_value = _mock_response(
+        {"error": {"code": "API_KEY_INVALID"}}, status_code=status, ok=False,
+    )
+    with pytest.raises(nasa.NASAAPIError) as error:
+        nasa.NASAClient(session=session).neo_lookup("123")
+    assert str(error.value).endswith(f"status {status}")
+    session.get.return_value.json.assert_not_called()
+
+
+def test_gateway_code_is_not_used_for_other_nasa_services():
+    session = MagicMock()
+    session.get.return_value = _mock_response(
+        {"error": {"code": "API_KEY_INVALID"}}, status_code=403, ok=False,
+    )
+    with pytest.raises(nasa.NASAAPIError) as error:
+        nasa.NASAClient(session=session).apod()
+    assert str(error.value).endswith("status 403")
+    session.get.return_value.json.assert_not_called()
+
+
 def test_invalid_json_raises_service_error():
     session = MagicMock()
     session.get.return_value = _mock_response(None)

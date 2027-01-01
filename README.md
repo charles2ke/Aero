@@ -433,6 +433,9 @@ Run these from a clone, for example
 Register a free API key at https://api.nasa.gov/ and set it via the
 `NASA_API_KEY` environment variable (or pass `api_key=...` explicitly). If
 no key is provided, NASA's rate-limited `DEMO_KEY` is used.
+For api.nasa.gov 403 responses, `NASAAPIError` includes the gateway code
+`API_KEY_MISSING` or `API_KEY_INVALID` when supplied; other response details
+are omitted.
 
 ```python
 from aero import nasa
