@@ -16,7 +16,7 @@ from aero.esa import ESAClient
 from aero.isro import ISROClient
 from aero.iss import ISSClient
 from aero.mcp_server import SatelliteTools
-from aero.nasa import NASAClient
+from aero.nasa import NASAAPIError, NASAClient
 from aero.policy import RequestPolicy
 from aero.satellite import SatelliteAPIError, SatelliteClient
 
@@ -926,10 +926,15 @@ def test_invalid_options(options):
 
 
 @pytest.mark.parametrize(
-    "client_class, method",
-    [(ISSClient, "_get"), (ESAClient, "_get"), (ISROClient, "_get"), (NASAClient, "_request")],
+    "client_class, method, error_type",
+    [
+        (ISSClient, "_get", ValueError),
+        (ESAClient, "_get", ValueError),
+        (ISROClient, "_get", ValueError),
+        (NASAClient, "_request", NASAAPIError),
+    ],
 )
-def test_clients_do_not_reuse_a_response_that_fails_to_decode(client_class, method, tmp_path):
+def test_clients_do_not_reuse_a_response_that_fails_to_decode(client_class, method, error_type, tmp_path):
     url = "https://example.test/data"
     request = requests.Request("GET", url).prepare()
     responses = []
@@ -947,7 +952,7 @@ def test_clients_do_not_reuse_a_response_that_fails_to_decode(client_class, meth
     client = client_class(session=session, policy=RequestPolicy(cache_dir=tmp_path))
     fetch = getattr(client, method)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(error_type):
         fetch(url)
 
     assert fetch(url) == {"ok": True}

@@ -19,6 +19,13 @@ Changes in each version of `charles2ke-aero`. The README's
 - **Data clients retry failed requests** up to twice, except to CelesTrak
   and Launch Library 2, so a call can take longer to fail. If your
   `requests.Session` already retries, pass `policy=RequestPolicy(retries=0)`.
+- **NASA invalid JSON errors are service errors.** `NASAClient` methods now
+  raise `NASAAPIError` instead of the decoder's `ValueError` for undecodable
+  JSON. Callers that catch `ValueError` for that case should catch
+  `NASAAPIError` instead.
+- **Dependency minimums increased.** The runtime now requires `requests>=2.34.2`,
+  the satellite extra requires `sgp4>=2.27`, and the MCP extra requires
+  `mcp>=2.4.1,<3`.
 
 ### Added
 

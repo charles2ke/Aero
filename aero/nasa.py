@@ -149,13 +149,36 @@ class NASAClient:
         try:
             response = self.policy.get(self.session, url, **kwargs)
         except requests.RequestException as exc:
-            raise NASAAPIError(f"Request to {url} failed: {exc}") from exc
-        if not response.ok:
             raise NASAAPIError(
-                f"NASA API request to {url} failed with status "
-                f"{response.status_code}: {response.text}"
+                f"NASA API request to {url} failed ({type(exc).__name__})"
+            ) from None
+        if not response.ok:
+            code_suffix = ""
+            if response.status_code == 403 and url.startswith(NASA_API_BASE_URL + "/"):
+                try:
+                    body = response.json()
+                except (ValueError, RecursionError, requests.RequestException):
+                    body = None
+                if isinstance(body, dict) and isinstance(body.get("error"), dict):
+                    code = body["error"].get("code")
+                    for allowed in (
+                        "API_KEY_MISSING", "API_KEY_INVALID", "API_KEY_DISABLED",
+                        "API_KEY_UNAUTHORIZED", "API_KEY_UNVERIFIED",
+                    ):
+                        if code == allowed:
+                            code_suffix = f" ({allowed})"
+                            break
+            raise NASAAPIError(
+                f"NASA API request to {url} failed "
+                f"with status {response.status_code}{code_suffix}"
             )
-        return _decode_json(self.policy, response, url, params)
+        try:
+            return _decode_json(self.policy, response, url, params)
+        except ValueError as exc:
+            raise NASAAPIError(
+                f"NASA API request to {url} returned invalid JSON "
+                f"({type(exc).__name__})"
+            ) from None
 
     def _get(self, url: str, params: Optional[dict] = None) -> Any:
         """GET an ``api.nasa.gov`` endpoint, adding the API key."""

@@ -1,0 +1,16 @@
+Contributing
+============
+
+Use Python 3.12 and the locked setup in README.md to reproduce CI. Run the
+full test suite, including Playwright and the optional MCP dependencies.
+Run `ruff check --select E9,F63,F7,F82 aero tests scripts`,
+`pip-audit --disable-pip --no-deps -r requirements-ci.txt`, and
+`python -m build --no-isolation`.
+Regenerate the website API reference with `python scripts/build_api_reference.py`
+when public APIs or docstrings change, and include tests for behavioral changes.
+
+Before a release, update both version declarations and CHANGELOG.md, review
+dependency and security alerts, run CI, and publish a GitHub release tagged
+`v` plus the version, as described under Releasing in README.md. Never commit
+credentials. Report vulnerabilities as described in SECURITY.md instead of
+opening a public issue.

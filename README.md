@@ -200,8 +200,9 @@ documentation and source repositories.
 ## Installation
 
 Python 3.11 or newer is required. The only runtime dependency is
-[`requests`](https://pypi.org/project/requests/) 2.33 or newer, used by the
-data-service clients. Install straight from GitHub:
+[`requests`](https://pypi.org/project/requests/) 2.34.2 or newer, used by the
+data-service clients. Install straight from GitHub — the `aero` name on
+PyPI belongs to an unrelated project:
 
 ```bash
 pip install git+https://github.com/charles2ke/aero.git
@@ -432,6 +433,10 @@ Run these from a clone, for example
 Register a free API key at https://api.nasa.gov/ and set it via the
 `NASA_API_KEY` environment variable (or pass `api_key=...` explicitly). If
 no key is provided, NASA's rate-limited `DEMO_KEY` is used.
+For api.nasa.gov 403 responses, `NASAAPIError` includes the gateway code
+`API_KEY_MISSING`, `API_KEY_INVALID`, `API_KEY_DISABLED`,
+`API_KEY_UNAUTHORIZED`, or `API_KEY_UNVERIFIED` when supplied; other response
+details are omitted.
 
 ```python
 from aero import nasa
@@ -653,6 +658,10 @@ client at its URL instead, such as
 `{"type": "http", "url": "http://127.0.0.1:8000/mcp", "tools": ["*"]}` in
 VS Code.
 
+The HTTP server has no application authentication or TLS configured by this
+project. Keep it on loopback; do not expose it to untrusted networks without
+independently configured authentication, authorization, TLS and rate limits.
+
 ### Tools
 
 | Tool | What it does |
@@ -842,6 +851,23 @@ The published site is then available at
 
 ## Running tests
 
+For the same Python 3.12 dependency set used by CI:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-ci.txt
+python -m pip install --no-deps --no-build-isolation -e .
+python -m playwright install chromium
+python -m pytest --cov=aero --cov-report=term-missing
+```
+
+CI also runs a focused Ruff correctness check, `pip-audit` on the lock,
+and builds a wheel and source distribution. A separate job runs the tests on
+Python 3.11 with dependencies resolved from `requirements-ci.in`. CI fails if
+tests are skipped.
+For a smaller local installation:
+
 ```bash
 pip install pytest
 pytest
@@ -866,6 +892,54 @@ pip install playwright
 playwright install chromium
 pytest tests/test_website.py
 ```
+
+## Operations and release readiness
+
+- **Architecture and deployment:** the package is a library plus an optional
+  local MCP server; the website is static and deployed by GitHub Pages as
+  described above. There is no database or hosted application in this repo.
+- **Configuration:** `NASA_API_KEY` and `TECHPORT_API_TOKEN` are optional
+  credentials for the NASA client. Supply them through the environment or a
+  secret store, never in source control or logs. Other clients do not need
+  credentials. The MCP CLI accepts `--transport`, `--host` and `--port`.
+  Separate dev/stage/prod credentials and access controls are the deployer's
+  responsibility; the repository does not provision these environments.
+- **Security:** see [SECURITY.md](SECURITY.md). GitHub CodeQL has run on PRs;
+  repository administrators must enable private vulnerability reporting and
+  verify code scanning, secret scanning and Dependabot alerts are enabled and
+  review their findings. A clean local audit is not proof that repository
+  history contains no secrets. Open Notify
+  supports HTTP only: `ISSClient.current_location()` and `people_in_space()`
+  have no transport integrity; prefer the HTTPS `satellite_position()` source.
+- **Reliability:** HTTP clients use configurable request timeouts and raise
+  service-specific errors for request/status failures. The request policy
+  provides caching and bounded retries; see [Caching and retries](#caching-and-retries).
+  Load testing, graceful shutdown under load,
+  and production service-level objectives have not been established.
+- **Observability:** N/A for the calculation library as a standalone service:
+  the embedding application owns structured logs, metrics and error tracking.
+  For a deployed MCP server these remain operator responsibilities; no health
+  endpoint or production monitoring is provided by this project.
+- **Release:** versions live in `pyproject.toml` and `aero/__init__.py`; update
+  both together, record changes in `CHANGELOG.md`, run CI and the audit, then
+  follow [Releasing](#releasing). CI builds with the Python 3.12 lock, but
+  byte-for-byte reproducible artifacts are not yet verified.
+- **Dependency maintenance:** the lock targets Python 3.12 on Linux, not all
+  supported platforms; library consumers resolve the ranges in
+  `pyproject.toml`. Dependabot is configured for pip and Actions. The lock is
+  compiled from `requirements-ci.in` alone, so keep its runtime, MCP and units
+  ranges in step with `pyproject.toml`. To refresh
+  the lock using Python 3.12 and pip-tools 7.7.0:
+
+  ```bash
+  pip-compile --upgrade --allow-unsafe --no-emit-index-url --no-emit-trusted-host --output-file=requirements-ci.txt requirements-ci.in
+  ```
+
+  Review and audit updates before merging. The CI lock pins versions, not
+  artifact hashes; dependency freshness and clean GitHub alerts require
+  continuing maintenance.
+
+See [CONTRIBUTING](CONTRIBUTING) for development and release checks.
 
 ## Releasing
 

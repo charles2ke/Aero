@@ -1,21 +1,13 @@
-# Security Policy
+# Security
 
-## Supported Versions
+Please report suspected vulnerabilities privately through
+[GitHub security advisories](https://github.com/charles2ke/Aero/security/advisories/new).
+Do not include credentials or exploit details in public issues. Maintainers
+should acknowledge reports, investigate affected versions, and coordinate a
+fix and disclosure with the reporter. No response-time guarantee is currently
+established.
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
-
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
-
-## Reporting a Vulnerability
-
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+The current development version is the supported version. Keep dependencies
+updated and use a secret store or environment variables for NASA credentials.
+The optional MCP HTTP transport is not configured with authentication or TLS;
+keep it on loopback unless a deployment provides appropriate protections.

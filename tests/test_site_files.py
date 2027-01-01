@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tomllib
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -42,3 +43,26 @@ def test_readme_images_exist():
     assert local, "README.md should show the website screenshots"
     missing = [path for path in local if not (ROOT / path).is_file()]
     assert not missing, f"README.md links to missing images: {missing}"
+
+
+def test_ci_input_includes_every_runtime_mcp_and_units_requirement():
+    # Dependabot recompiles the lock from requirements-ci.in alone.
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    required = (
+        project["dependencies"]
+        + project["optional-dependencies"]["mcp"]
+        + project["optional-dependencies"]["units"]
+    )
+    listed = (ROOT / "requirements-ci.in").read_text().splitlines()
+    assert set(required) <= set(listed)
+
+
+def test_installation_requests_minimum_matches_pyproject():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    requests_minimum = next(
+        requirement.split(">=", 1)[1]
+        for requirement in project["dependencies"]
+        if requirement.startswith("requests")
+    )
+    website = (WEBSITE / "index.html").read_text(encoding="utf-8")
+    assert f"<code>requests</code> {requests_minimum} or newer" in website
